@@ -87,8 +87,13 @@ export default function Points() {
 
   const confirmExchange = async () => {
     const points = parseInt(exchangePoints)
-    if (Number.isNaN(points) || points < 100) {
-      Taro.showToast({ title: '最少兑换100积分', icon: 'none' })
+    if (Number.isNaN(points) || points < 1) {
+      Taro.showToast({ title: '请输入有效积分数量', icon: 'none' })
+      return
+    }
+
+    if (points > (pointsInfo?.points || 0)) {
+      Taro.showToast({ title: '积分不足', icon: 'none' })
       return
     }
 
@@ -174,15 +179,16 @@ export default function Points() {
         </CardContent>
       </Card>
 
-      {/* 签到说明 */}
+      {/* 积分规则说明 */}
       <Card className="mx-4 mb-4">
         <CardContent className="p-4">
-          <Text className="font-semibold mb-3">签到规则</Text>
+          <Text className="font-semibold mb-3">积分规则</Text>
           <View className="space-y-2 text-sm text-gray-600">
+            <Text>• 实付满100元得1积分</Text>
+            <Text>• 1积分可抵扣1元</Text>
             <Text>• 每日签到获得5积分</Text>
             <Text>• 连续签到每天额外+1积分（最高+10）</Text>
             <Text>• 连续签到7天额外奖励20积分</Text>
-            <Text>• 购物1元=1积分</Text>
             <Text>• 评价商品获得5积分</Text>
           </View>
         </CardContent>
@@ -247,18 +253,18 @@ export default function Points() {
             <Text className="text-lg font-bold">积分兑换</Text>
           </DialogHeader>
           <View className="py-4">
-            <Text className="text-sm text-gray-500 mb-2">输入要兑换的积分（100积分=1元）</Text>
+            <Text className="text-sm text-gray-500 mb-2">输入要兑换的积分（1积分=1元）</Text>
             <View className="bg-gray-50 rounded-lg px-4 py-3">
               <Input
                 className="bg-transparent w-full"
                 type="number"
-                placeholder="最少100积分"
+                placeholder="输入积分数量"
                 value={exchangePoints}
                 onInput={(e) => setExchangePoints(e.detail.value)}
               />
             </View>
             <Text className="text-xs text-gray-400 mt-2">
-              当前积分: {pointsInfo?.points || 0}，可兑换 ¥{Math.floor((pointsInfo?.points || 0) / 100)}
+              当前积分: {pointsInfo?.points || 0}，可兑换 ¥{pointsInfo?.points || 0}
             </Text>
           </View>
           <DialogFooter>

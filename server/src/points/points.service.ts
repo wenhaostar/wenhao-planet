@@ -138,10 +138,14 @@ export class PointsService {
     };
   }
 
-  // 购买获得积分（订单金额的1%）
+  // 购买获得积分（实付满100元得1积分）
   async addPurchasePoints(userId: string, orderId: string, amount: number) {
     const client = getSupabaseClient();
-    const points = Math.floor(amount * 1); // 1元=1积分
+    const points = Math.floor(amount / 100); // 每100元得1积分
+
+    if (points <= 0) {
+      return { success: true, points: 0, message: '实付金额不足100元，不获得积分' };
+    }
 
     const { data: userPoint } = await client
       .from('user_points')
@@ -171,14 +175,14 @@ export class PointsService {
       user_id: userId,
       type: 'purchase',
       points,
-      description: '购物获得积分',
+      description: `购物获得积分（实付${amount.toFixed(2)}元）`,
       related_id: orderId,
     });
 
     return { success: true, points };
   }
 
-  // 积分兑换优惠券
+  // 积分兑换优惠券（1积分=1元）
   async exchangeCoupon(userId: string, pointsToExchange: number) {
     const client = getSupabaseClient();
 
@@ -196,12 +200,8 @@ export class PointsService {
       throw new Error('积分不足');
     }
 
-    // 计算兑换金额：100积分=1元
-    const couponAmount = Math.floor(pointsToExchange / 100);
-
-    if (couponAmount < 1) {
-      throw new Error('积分不足100，无法兑换');
-    }
+    // 计算兑换金额：1积分=1元
+    const couponAmount = pointsToExchange;
 
     // 扣除积分
     await client
@@ -211,7 +211,7 @@ export class PointsService {
       })
       .eq('user_id', userId);
 
-    // 创建优惠券
+    // 创建优惠券（无门槛）
     const expiredAt = new Date();
     expiredAt.setDate(expiredAt.getDate() + 30);
 

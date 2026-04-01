@@ -102,6 +102,7 @@ export const orders = pgTable(
 		address_id: varchar("address_id", { length: 36 }).notNull().references(() => addresses.id),
 		merchant_id: varchar("merchant_id", { length: 36 }), // 处理该订单的商家ID
 		total_amount: numeric("total_amount", { precision: 10, scale: 2 }).notNull(),
+		points_used: integer("points_used").default(0), // 使用的积分
 		status: varchar("status", { length: 20 }).notNull().default('pending'),
 		payment_proof_url: text("payment_proof_url"),
 		payment_screenshots: jsonb("payment_screenshots").$type<string[]>().default(sql`'[]'::jsonb`),

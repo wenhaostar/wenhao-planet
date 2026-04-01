@@ -1,7 +1,7 @@
 import { View, Text, Image } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useState, useEffect } from 'react'
-import { MapPin, Plus, ChevronRight, Ticket, MessageSquare, Package, Tag } from 'lucide-react-taro'
+import { MapPin, Plus, ChevronRight, Ticket, MessageSquare, Package, Tag, Star } from 'lucide-react-taro'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -49,13 +49,17 @@ export default function Confirm() {
   const [coupons, setCoupons] = useState<Coupon[]>([])
   const [selectedCoupon, setSelectedCoupon] = useState<Coupon | null>(null)
   const [showCouponList, setShowCouponList] = useState(false)
+  const [userPoints, setUserPoints] = useState(0)
+  const [usePoints, setUsePoints] = useState(false)
+  const [pointsToUse, setPointsToUse] = useState(0)
 
   useEffect(() => {
     const items = Taro.getStorageSync('checkoutItems') || []
     setCheckoutItems(items)
     Promise.all([
       loadDefaultAddress(),
-      loadCoupons()
+      loadCoupons(),
+      loadUserPoints()
     ]).finally(() => setLoading(false))
   }, [])
 
@@ -103,6 +107,25 @@ export default function Confirm() {
     }
   }
 
+  const loadUserPoints = async () => {
+    try {
+      const userId = Taro.getStorageSync('userId')
+      if (!userId) return
+      
+      const res = await Network.request({
+        url: '/api/points',
+        method: 'GET',
+        data: { user_id: userId }
+      })
+      
+      if (res.data?.data) {
+        setUserPoints(res.data.data.points || 0)
+      }
+    } catch (error) {
+      console.error('加载积分失败:', error)
+    }
+  }
+
   const getSubtotal = () => {
     const total = checkoutItems.reduce((sum, item) => {
       return sum + parseFloat(item.price) * item.quantity
@@ -118,6 +141,13 @@ export default function Confirm() {
     } else {
       return subtotal * parseFloat(selectedCoupon.value) / 100
     }
+  }
+
+  const getPointsDiscount = () => {
+    if (!usePoints || pointsToUse <= 0) return 0
+    // 积分抵扣不能超过应付金额
+    const maxDiscount = Math.max(0, getSubtotal() - getDiscount() + getShippingFee())
+    return Math.min(pointsToUse, maxDiscount, userPoints)
   }
 
   const getShippingFee = () => {
@@ -183,7 +213,7 @@ export default function Confirm() {
   }
 
   const getTotalPrice = () => {
-    return Math.max(0, getSubtotal() - getDiscount() + getShippingFee()).toFixed(2)
+    return Math.max(0, getSubtotal() - getDiscount() - getPointsDiscount() + getShippingFee()).toFixed(2)
   }
 
   const selectAddress = () => {
@@ -238,6 +268,7 @@ export default function Confirm() {
           })),
           total_amount: getTotalPrice(),
           coupon_id: selectedCoupon?.id,
+          points_used: usePoints ? getPointsDiscount() : 0,
           remark: remark
         }
       })
@@ -452,6 +483,57 @@ export default function Confirm() {
         </CardContent>
       </Card>
 
+      {/* 积分抵扣 */}
+      {userPoints > 0 && (
+        <Card className="mx-4 mb-4">
+          <CardContent className="p-4">
+            <View className="flex items-center justify-between">
+              <View className="flex items-center gap-2">
+                <Star size={20} color="#f59e0b" />
+                <View>
+                  <Text>积分抵扣</Text>
+                  <Text className="text-xs text-gray-500">可用积分 {userPoints}（1积分=1元）</Text>
+                </View>
+              </View>
+              <View className="flex items-center gap-3">
+                {usePoints && (
+                  <View className="flex items-center gap-2">
+                    <View 
+                      className="w-6 h-6 rounded-full bg-gray-200 flex items-center justify-center"
+                      onClick={() => setPointsToUse(Math.max(1, pointsToUse - 1))}
+                    >
+                      <Text className="text-gray-600">-</Text>
+                    </View>
+                    <Text className="font-semibold w-8 text-center">{pointsToUse}</Text>
+                    <View 
+                      className="w-6 h-6 rounded-full bg-red-600 flex items-center justify-center"
+                      onClick={() => {
+                        const maxPoints = Math.min(userPoints, Math.floor(getSubtotal() - getDiscount() + getShippingFee()))
+                        setPointsToUse(Math.min(pointsToUse + 1, maxPoints))
+                      }}
+                    >
+                      <Text className="text-white">+</Text>
+                    </View>
+                  </View>
+                )}
+                <View 
+                  className={`w-10 h-6 rounded-full flex items-center px-1 ${usePoints ? 'bg-red-600' : 'bg-gray-200'}`}
+                  onClick={() => {
+                    if (!usePoints) {
+                      const maxPoints = Math.min(userPoints, Math.floor(getSubtotal() - getDiscount() + getShippingFee()))
+                      setPointsToUse(Math.min(maxPoints, userPoints))
+                    }
+                    setUsePoints(!usePoints)
+                  }}
+                >
+                  <View className={`w-4 h-4 rounded-full bg-white transition-transform ${usePoints ? 'translate-x-4' : ''}`} />
+                </View>
+              </View>
+            </View>
+          </CardContent>
+        </Card>
+      )}
+
       {/* 价格明细 */}
       <Card className="mx-4 mb-4">
         <CardContent className="p-4">
@@ -478,6 +560,12 @@ export default function Confirm() {
               <View className="flex justify-between">
                 <Text className="text-sm text-gray-600">优惠券</Text>
                 <Text className="text-sm text-red-600">-¥{getDiscount().toFixed(2)}</Text>
+              </View>
+            )}
+            {usePoints && getPointsDiscount() > 0 && (
+              <View className="flex justify-between">
+                <Text className="text-sm text-gray-600">积分抵扣</Text>
+                <Text className="text-sm text-red-600">-¥{getPointsDiscount().toFixed(2)}</Text>
               </View>
             )}
           </View>

@@ -14,7 +14,7 @@ export class OrdersService {
     const { data, error, count } = await client
       .from('orders')
       .select(
-        `id, order_no, user_id, total_amount, status, created_at,
+        `id, order_no, user_id, total_amount, points_used, status, created_at,
          order_items(id, product_name, quantity, price)`,
         { count: 'exact' }
       )
@@ -44,7 +44,7 @@ export class OrdersService {
     const { data, error } = await client
       .from('orders')
       .select(
-        `id, order_no, user_id, total_amount, status, payment_proof_url, payment_screenshots, created_at,
+        `id, order_no, user_id, total_amount, points_used, status, payment_proof_url, payment_screenshots, created_at,
          order_items(id, product_name, quantity, price)`
       )
       .eq('id', id)
@@ -72,6 +72,7 @@ export class OrdersService {
         user_id: orderData.user_id,
         address_id: orderData.address_id,
         total_amount: orderData.total_amount,
+        points_used: orderData.points_used || 0,
         status: 'pending',
       })
       .select()
@@ -98,6 +99,11 @@ export class OrdersService {
       throw new Error(`创建订单明细失败: ${itemsError.message}`);
     }
 
+    // 如果使用了积分，先冻结积分（支付成功时才真正扣除）
+    if (orderData.points_used > 0) {
+      await this.freezePoints(orderData.user_id, orderData.points_used, order.id);
+    }
+
     // 发送订单创建通知
     await this.sendNotification(orderData.user_id, '订单创建成功', `您的订单 ${orderNo} 已创建，请尽快支付`, 'order', order.id);
 
@@ -114,7 +120,7 @@ export class OrdersService {
     // 获取订单信息
     const { data: order } = await client
       .from('orders')
-      .select('user_id, order_no')
+      .select('user_id, order_no, points_used, total_amount')
       .eq('id', id)
       .single();
 
@@ -130,6 +136,25 @@ export class OrdersService {
 
     if (error) {
       throw new Error(`更新订单状态失败: ${error.message}`);
+    }
+
+    // 支付成功时处理积分
+    if (status === 'paid' && order) {
+      // 扣除使用的积分
+      if (order.points_used > 0) {
+        await this.deductPoints(order.user_id, order.points_used, id);
+      }
+      // 根据实付金额计算获得的积分（每100元得1积分）
+      const paidAmount = parseFloat(order.total_amount);
+      const pointsEarned = Math.floor(paidAmount / 100);
+      if (pointsEarned > 0) {
+        await this.addPoints(order.user_id, pointsEarned, id, paidAmount);
+      }
+    }
+
+    // 订单取消时解冻积分
+    if (status === 'cancelled' && order && order.points_used > 0) {
+      await this.refundPoints(order.user_id, order.points_used, id);
     }
 
     // 发送状态变更通知
@@ -266,5 +291,115 @@ export class OrdersService {
     }
 
     return data;
+  }
+
+  // 冻结积分（创建订单时）
+  private async freezePoints(userId: string, points: number, orderId: string) {
+    const client = getSupabaseClient();
+
+    // 记录冻结的积分
+    await client.from('point_records').insert({
+      user_id: userId,
+      type: 'freeze',
+      points: -points,
+      description: '订单创建，积分冻结',
+      related_id: orderId,
+    });
+  }
+
+  // 扣除积分（支付成功时）
+  private async deductPoints(userId: string, points: number, orderId: string) {
+    const client = getSupabaseClient();
+
+    const { data: userPoint } = await client
+      .from('user_points')
+      .select('points')
+      .eq('user_id', userId)
+      .single();
+
+    if (userPoint) {
+      await client
+        .from('user_points')
+        .update({
+          points: userPoint.points - points,
+        })
+        .eq('user_id', userId);
+    }
+
+    // 更新积分记录
+    await client.from('point_records').insert({
+      user_id: userId,
+      type: 'deduct',
+      points: -points,
+      description: '订单支付，积分抵扣',
+      related_id: orderId,
+    });
+  }
+
+  // 添加积分（支付成功时，每100元得1积分）
+  private async addPoints(userId: string, points: number, orderId: string, paidAmount: number) {
+    const client = getSupabaseClient();
+
+    const { data: userPoint } = await client
+      .from('user_points')
+      .select('points, total_points')
+      .eq('user_id', userId)
+      .maybeSingle();
+
+    if (userPoint) {
+      await client
+        .from('user_points')
+        .update({
+          points: userPoint.points + points,
+          total_points: userPoint.total_points + points,
+        })
+        .eq('user_id', userId);
+    } else {
+      await client
+        .from('user_points')
+        .insert({
+          user_id: userId,
+          points,
+          total_points: points,
+        });
+    }
+
+    // 记录积分获得
+    await client.from('point_records').insert({
+      user_id: userId,
+      type: 'purchase',
+      points,
+      description: `购物获得积分（实付${paidAmount.toFixed(2)}元）`,
+      related_id: orderId,
+    });
+  }
+
+  // 退还积分（订单取消时）
+  private async refundPoints(userId: string, points: number, orderId: string) {
+    const client = getSupabaseClient();
+
+    const { data: userPoint } = await client
+      .from('user_points')
+      .select('points')
+      .eq('user_id', userId)
+      .single();
+
+    if (userPoint) {
+      await client
+        .from('user_points')
+        .update({
+          points: userPoint.points + points,
+        })
+        .eq('user_id', userId);
+    }
+
+    // 记录积分退还
+    await client.from('point_records').insert({
+      user_id: userId,
+      type: 'refund',
+      points,
+      description: '订单取消，积分退还',
+      related_id: orderId,
+    });
   }
 }
