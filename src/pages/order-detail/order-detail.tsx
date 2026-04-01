@@ -1,10 +1,10 @@
 import { View, Text, Image } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useState, useEffect } from 'react'
-import { MapPin, Clock, Check, X } from 'lucide-react-taro'
+import { MapPin, Clock, X, Phone, ChevronRight, Package, Truck, CircleCheck, CircleAlert } from 'lucide-react-taro'
 import { Card, CardContent } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Network } from '@/network'
 
 interface OrderItem {
@@ -13,6 +13,7 @@ interface OrderItem {
   product_name: string
   quantity: number
   price: string
+  product_image?: string
 }
 
 interface Address {
@@ -31,16 +32,32 @@ interface Order {
   status: string
   payment_screenshots: string[]
   created_at: string
+  paid_at?: string
+  shipped_at?: string
+  completed_at?: string
   address: Address
   items: OrderItem[]
+  logistics?: {
+    company: string
+    tracking_no: string
+    status: string
+    updated_at: string
+  }
 }
 
-const statusMap: Record<string, { label: string; color: string }> = {
-  pending: { label: '待支付', color: 'warning' },
-  paid: { label: '已支付', color: 'success' },
-  shipped: { label: '已发货', color: 'info' },
-  completed: { label: '已完成', color: 'success' },
-  cancelled: { label: '已取消', color: 'destructive' },
+const statusSteps = [
+  { key: 'pending', label: '待支付', icon: Clock },
+  { key: 'paid', label: '已支付', icon: CircleCheck },
+  { key: 'shipped', label: '已发货', icon: Truck },
+  { key: 'completed', label: '已完成', icon: Package },
+]
+
+const statusMap: Record<string, { label: string; color: string; desc: string }> = {
+  pending: { label: '待支付', color: '#f59e0b', desc: '请尽快完成支付' },
+  paid: { label: '已支付', color: '#22c55e', desc: '等待商家发货' },
+  shipped: { label: '已发货', color: '#3b82f6', desc: '商品正在配送中' },
+  completed: { label: '已完成', color: '#22c55e', desc: '订单已完成' },
+  cancelled: { label: '已取消', color: '#ef4444', desc: '订单已取消' },
 }
 
 export default function OrderDetail() {
@@ -53,6 +70,14 @@ export default function OrderDetail() {
       loadOrder(params.id)
     }
   }, [])
+
+  // 页面显示时刷新
+  Taro.useDidShow(() => {
+    const params = Taro.getCurrentInstance().router?.params
+    if (params?.id) {
+      loadOrder(params.id)
+    }
+  })
 
   const loadOrder = async (orderId: string) => {
     try {
@@ -78,9 +103,10 @@ export default function OrderDetail() {
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
   }
 
-  const getStatusBadge = (status: string) => {
-    const config = statusMap[status] || { label: status, color: 'default' }
-    return <Badge>{config.label}</Badge>
+  const getCurrentStepIndex = () => {
+    const statusOrder = ['pending', 'paid', 'shipped', 'completed']
+    const index = statusOrder.indexOf(order?.status || '')
+    return order?.status === 'cancelled' ? -1 : index
   }
 
   const goToPayment = () => {
@@ -89,49 +115,127 @@ export default function OrderDetail() {
     })
   }
 
+  const copyOrderNo = () => {
+    Taro.setClipboardData({
+      data: order?.order_no || ''
+    })
+    Taro.showToast({ title: '已复制订单号', icon: 'success' })
+  }
+
+  const previewImage = (urls: string[], current: string) => {
+    Taro.previewImage({
+      urls,
+      current
+    })
+  }
+
+  const makePhoneCall = (phone: string) => {
+    Taro.makePhoneCall({ phoneNumber: phone })
+  }
+
+  // 渲染骨架屏
+  const renderSkeleton = () => (
+    <View className="min-h-screen bg-gray-50 p-4">
+      <Card className="mb-4">
+        <CardContent className="p-4">
+          <Skeleton className="h-6 w-32 mb-3" />
+          <Skeleton className="h-4 w-full" />
+        </CardContent>
+      </Card>
+      <Card className="mb-4">
+        <CardContent className="p-4">
+          <Skeleton className="h-6 w-24 mb-3" />
+          <Skeleton className="h-4 w-full mb-2" />
+          <Skeleton className="h-4 w-32" />
+        </CardContent>
+      </Card>
+      <Card className="mb-4">
+        <CardContent className="p-4">
+          <Skeleton className="h-6 w-24 mb-3" />
+          <Skeleton className="h-20 w-full mb-2" />
+          <Skeleton className="h-20 w-full" />
+        </CardContent>
+      </Card>
+    </View>
+  )
+
   if (loading) {
-    return (
-      <View className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <Text className="text-gray-500">加载中...</Text>
-      </View>
-    )
+    return renderSkeleton()
   }
 
   if (!order) {
     return (
-      <View className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <Text className="text-gray-500">订单不存在</Text>
+      <View className="min-h-screen bg-gray-50 flex flex-col items-center justify-center">
+        <CircleAlert size={64} color="#d1d5db" />
+        <Text className="text-gray-500 mt-4">订单不存在</Text>
+        <Button
+          variant="outline"
+          size="sm"
+          className="mt-4"
+          onClick={() => Taro.switchTab({ url: '/pages/index/index' })}
+        >
+          返回首页
+        </Button>
       </View>
     )
   }
 
+  const currentStep = getCurrentStepIndex()
+  const statusConfig = statusMap[order.status] || { label: order.status, color: '#6b7280', desc: '' }
+
   return (
-    <View className="min-h-screen bg-gray-50 p-4 pb-20">
-      {/* 订单状态 */}
+    <View className="min-h-screen bg-gray-50 p-4 pb-24">
+      {/* 订单状态进度条 */}
       <Card className="mb-4">
         <CardContent className="p-4">
-          <View className="flex items-center justify-between">
-            <View className="flex items-center gap-2">
-              {order.status === 'paid' || order.status === 'completed' ? (
-                <View className="w-6 h-6 rounded-full bg-green-500 flex items-center justify-center">
-                  <Check size={16} color="#fff" />
-                </View>
-              ) : order.status === 'cancelled' ? (
-                <View className="w-6 h-6 rounded-full bg-red-500 flex items-center justify-center">
-                  <X size={16} color="#fff" />
-                </View>
-              ) : (
-                <Clock size={24} color="#f59e0b" />
-              )}
-              <Text className="font-semibold">
-                {statusMap[order.status]?.label || order.status}
-              </Text>
+          {order.status === 'cancelled' ? (
+            <View className="flex items-center gap-3">
+              <View className="w-12 h-12 rounded-full bg-red-100 flex items-center justify-center">
+                <X size={24} color="#ef4444" />
+              </View>
+              <View className="flex-1">
+                <Text className="text-lg font-semibold text-red-600">订单已取消</Text>
+                <Text className="text-sm text-gray-500 mt-1">
+                  订单已超时取消，如需购买请重新下单
+                </Text>
+              </View>
             </View>
-            {getStatusBadge(order.status)}
-          </View>
-          <Text className="block text-sm text-gray-500 mt-2">
-            订单号：{order.order_no}
-          </Text>
+          ) : (
+            <View>
+              {/* 进度条 */}
+              <View className="flex items-center justify-between mb-4">
+                {statusSteps.map((step, index) => {
+                  const StepIcon = step.icon
+                  const isCompleted = index <= currentStep
+                  const isCurrent = index === currentStep
+                  return (
+                    <View key={step.key} className="flex flex-col items-center">
+                      <View
+                        className={`w-8 h-8 rounded-full flex items-center justify-center ${
+                          isCompleted ? 'bg-green-500' : 'bg-gray-200'
+                        }`}
+                      >
+                        <StepIcon size={16} color={isCompleted ? '#fff' : '#9ca3af'} />
+                      </View>
+                      <Text className={`text-xs mt-1 ${isCurrent ? 'text-green-600 font-medium' : 'text-gray-500'}`}>
+                        {step.label}
+                      </Text>
+                    </View>
+                  )
+                })}
+              </View>
+              
+              {/* 进度线 */}
+              <View className="relative h-1 bg-gray-200 rounded-full mb-3">
+                <View
+                  className="absolute left-0 top-0 h-full bg-green-500 rounded-full transition-all"
+                  style={{ width: `${currentStep >= 0 ? (currentStep / (statusSteps.length - 1)) * 100 : 0}%` }}
+                />
+              </View>
+
+              <Text className="text-sm text-gray-600">{statusConfig.desc}</Text>
+            </View>
+          )}
         </CardContent>
       </Card>
 
@@ -139,7 +243,9 @@ export default function OrderDetail() {
       <Card className="mb-4">
         <CardContent className="p-4">
           <View className="flex items-start gap-3">
-            <MapPin size={20} color="#dc2626" />
+            <View className="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center flex-shrink-0">
+              <MapPin size={20} color="#dc2626" />
+            </View>
             <View className="flex-1">
               <View className="flex items-center gap-2 mb-1">
                 <Text className="font-semibold">{order.address?.receiver_name}</Text>
@@ -148,6 +254,12 @@ export default function OrderDetail() {
               <Text className="text-sm text-gray-600">
                 {order.address?.province} {order.address?.city} {order.address?.district} {order.address?.detail_address}
               </Text>
+            </View>
+            <View
+              className="p-2 bg-gray-100 rounded-full"
+              onClick={() => order.address?.phone && makePhoneCall(order.address.phone)}
+            >
+              <Phone size={18} color="#6b7280" />
             </View>
           </View>
         </CardContent>
@@ -160,13 +272,26 @@ export default function OrderDetail() {
           {order.items?.map((item, index) => (
             <View
               key={item.id}
-              className={`flex items-center justify-between py-3 ${index > 0 ? 'border-t border-gray-100' : ''}`}
+              className={`flex gap-3 py-3 ${index > 0 ? 'border-t border-gray-100' : ''}`}
             >
+              {item.product_image ? (
+                <Image
+                  src={item.product_image}
+                  className="w-16 h-16 rounded-lg"
+                  mode="aspectFill"
+                />
+              ) : (
+                <View className="w-16 h-16 rounded-lg bg-gray-100 flex items-center justify-center">
+                  <Package size={24} color="#d1d5db" />
+                </View>
+              )}
               <View className="flex-1">
                 <Text className="font-medium">{item.product_name}</Text>
-                <Text className="text-sm text-gray-500">数量：{item.quantity}</Text>
+                <View className="flex items-center justify-between mt-2">
+                  <Text className="text-sm text-gray-500">数量：{item.quantity}</Text>
+                  <Text className="font-semibold">¥{(parseFloat(item.price) * item.quantity).toFixed(2)}</Text>
+                </View>
               </View>
-              <Text className="font-semibold">¥{(parseFloat(item.price) * item.quantity).toFixed(2)}</Text>
             </View>
           ))}
 
@@ -184,7 +309,11 @@ export default function OrderDetail() {
             <Text className="font-semibold mb-3">支付截图</Text>
             <View className="grid grid-cols-3 gap-2">
               {order.payment_screenshots.map((url, index) => (
-                <View key={index} className="aspect-square bg-gray-100 rounded-lg overflow-hidden">
+                <View
+                  key={index}
+                  className="aspect-square bg-gray-100 rounded-lg overflow-hidden"
+                  onClick={() => previewImage(order.payment_screenshots || [], url)}
+                >
                   <Image
                     src={url}
                     className="w-full h-full"
@@ -197,15 +326,53 @@ export default function OrderDetail() {
         </Card>
       )}
 
+      {/* 物流信息 */}
+      {order.logistics && (
+        <Card className="mb-4">
+          <CardContent className="p-4">
+            <View className="flex items-center justify-between mb-3">
+              <Text className="font-semibold">物流信息</Text>
+              <ChevronRight size={16} color="#9ca3af" />
+            </View>
+            <View className="flex items-center gap-2">
+              <Truck size={20} color="#3b82f6" />
+              <View className="flex-1">
+                <Text className="text-sm">{order.logistics.company} {order.logistics.tracking_no}</Text>
+                <Text className="text-xs text-gray-500 mt-1">{order.logistics.status}</Text>
+              </View>
+            </View>
+          </CardContent>
+        </Card>
+      )}
+
       {/* 订单信息 */}
       <Card className="mb-4">
         <CardContent className="p-4">
           <Text className="font-semibold mb-3">订单信息</Text>
           <View className="space-y-2">
+            <View className="flex items-center justify-between">
+              <Text className="text-sm text-gray-500">订单编号</Text>
+              <View className="flex items-center gap-2">
+                <Text className="text-sm">{order.order_no}</Text>
+                <Text className="text-xs text-red-600" onClick={copyOrderNo}>复制</Text>
+              </View>
+            </View>
             <View className="flex justify-between">
               <Text className="text-sm text-gray-500">创建时间</Text>
               <Text className="text-sm">{formatDate(order.created_at)}</Text>
             </View>
+            {order.paid_at && (
+              <View className="flex justify-between">
+                <Text className="text-sm text-gray-500">支付时间</Text>
+                <Text className="text-sm">{formatDate(order.paid_at)}</Text>
+              </View>
+            )}
+            {order.shipped_at && (
+              <View className="flex justify-between">
+                <Text className="text-sm text-gray-500">发货时间</Text>
+                <Text className="text-sm">{formatDate(order.shipped_at)}</Text>
+              </View>
+            )}
           </View>
         </CardContent>
       </Card>
@@ -224,8 +391,63 @@ export default function OrderDetail() {
             zIndex: 50
           }}
         >
-          <Button className="w-full" onClick={goToPayment}>
-            立即支付
+          <View className="flex gap-3">
+            <Button
+              variant="outline"
+              className="flex-1"
+              onClick={() => {
+                Taro.showModal({
+                  title: '提示',
+                  content: '确定要取消订单吗？',
+                  success: async (res) => {
+                    if (res.confirm) {
+                      // TODO: 调用取消订单接口
+                      Taro.showToast({ title: '订单已取消', icon: 'success' })
+                      Taro.navigateBack()
+                    }
+                  }
+                })
+              }}
+            >
+              取消订单
+            </Button>
+            <Button className="flex-1" onClick={goToPayment}>
+              立即支付
+            </Button>
+          </View>
+        </View>
+      )}
+
+      {order.status === 'shipped' && (
+        <View
+          style={{
+            position: 'fixed',
+            bottom: 0,
+            left: 0,
+            right: 0,
+            backgroundColor: '#fff',
+            borderTop: '1px solid #e5e7eb',
+            padding: '12px 16px',
+            zIndex: 50
+          }}
+        >
+          <Button
+            className="w-full"
+            onClick={() => {
+              Taro.showModal({
+                title: '确认收货',
+                content: '确认已收到商品吗？',
+                success: async (res) => {
+                  if (res.confirm) {
+                    // TODO: 调用确认收货接口
+                    Taro.showToast({ title: '已确认收货', icon: 'success' })
+                    loadOrder(order.id)
+                  }
+                }
+              })
+            }}
+          >
+            确认收货
           </Button>
         </View>
       )}

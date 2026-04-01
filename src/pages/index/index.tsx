@@ -1,11 +1,12 @@
 import { View, Text, Image } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useState, useEffect } from 'react'
-import { Search, Package, X, ArrowUpDown, RefreshCw } from 'lucide-react-taro'
+import { Search, Package, X, RefreshCw, ShoppingCart, TrendingUp } from 'lucide-react-taro'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Network } from '@/network'
 
 interface Product {
@@ -17,6 +18,8 @@ interface Product {
   category?: string
   description?: string
   is_active: boolean
+  sales_count?: number
+  rating?: number
 }
 
 export default function Index() {
@@ -29,7 +32,6 @@ export default function Index() {
   const [categories, setCategories] = useState<string[]>([])
   const [selectedCategory, setSelectedCategory] = useState<string>('')
   const [sortBy, setSortBy] = useState<'default' | 'price_asc' | 'price_desc' | 'newest'>('default')
-  const [showFilter, setShowFilter] = useState(false)
   
   // 下拉刷新
   const [refreshing, setRefreshing] = useState(false)
@@ -83,7 +85,6 @@ export default function Index() {
       console.log('搜索结果:', res.data)
       if (res.data?.data) {
         let results = res.data.data
-        // 前端排序
         results = sortProducts(results, sortBy)
         setProducts(results)
       }
@@ -99,6 +100,8 @@ export default function Index() {
   const clearSearch = () => {
     setSearchKeyword('')
     setIsSearching(false)
+    setSelectedCategory('')
+    setSortBy('default')
     loadProducts()
   }
 
@@ -158,6 +161,10 @@ export default function Index() {
   // 下拉刷新
   const onRefresh = async () => {
     setRefreshing(true)
+    setSearchKeyword('')
+    setIsSearching(false)
+    setSelectedCategory('')
+    setSortBy('default')
     await loadProducts()
     setRefreshing(false)
     Taro.showToast({ title: '刷新成功', icon: 'success' })
@@ -174,10 +181,19 @@ export default function Index() {
   const addToCart = (product: Product, e: any) => {
     e.stopPropagation()
     
+    if (product.stock <= 0) {
+      Taro.showToast({ title: '商品已售罄', icon: 'none' })
+      return
+    }
+    
     const cart = Taro.getStorageSync('cart') || []
     const existItem = cart.find((item: any) => item.productId === product.id)
 
     if (existItem) {
+      if (existItem.quantity >= product.stock) {
+        Taro.showToast({ title: '库存不足', icon: 'none' })
+        return
+      }
       existItem.quantity += 1
     } else {
       cart.push({
@@ -186,13 +202,54 @@ export default function Index() {
         price: product.price,
         image: product.images?.[0] || '',
         quantity: 1,
-        selected: true
+        selected: true,
+        stock: product.stock
       })
     }
 
     Taro.setStorageSync('cart', cart)
     Taro.showToast({ title: '已加入购物车', icon: 'success' })
   }
+
+  // 跳转购物车
+  const goToCart = () => {
+    Taro.switchTab({ url: '/pages/cart/cart' })
+  }
+
+  // 获取购物车数量
+  const getCartCount = () => {
+    const cart = Taro.getStorageSync('cart') || []
+    return cart.reduce((sum: number, item: any) => sum + item.quantity, 0)
+  }
+
+  // 渲染骨架屏
+  const renderSkeleton = () => (
+    <View className="min-h-screen bg-gray-50">
+      <View className="bg-white px-4 py-3">
+        <Skeleton className="h-10 w-full rounded-lg" />
+      </View>
+      <View className="bg-white px-4 py-2 border-b border-gray-100">
+        <View className="flex gap-2">
+          <Skeleton className="h-8 w-16 rounded-full" />
+          <Skeleton className="h-8 w-16 rounded-full" />
+          <Skeleton className="h-8 w-16 rounded-full" />
+        </View>
+      </View>
+      <View className="p-4 grid grid-cols-2 gap-3">
+        {[1, 2, 3, 4, 5, 6].map(i => (
+          <Card key={i}>
+            <CardContent className="p-0">
+              <Skeleton className="w-full h-36" />
+              <View className="p-3">
+                <Skeleton className="h-4 w-full mb-2" />
+                <Skeleton className="h-4 w-16" />
+              </View>
+            </CardContent>
+          </Card>
+        ))}
+      </View>
+    </View>
+  )
 
   return (
     <View className="min-h-screen bg-gray-50">
@@ -216,23 +273,29 @@ export default function Index() {
               </View>
             )}
           </View>
-          <Button
-            size="sm"
-            onClick={handleSearch}
-          >
-            搜索
-          </Button>
+          <View className="relative">
+            <Button
+              size="sm"
+              onClick={goToCart}
+            >
+              <ShoppingCart size={18} color="#fff" />
+            </Button>
+            {getCartCount() > 0 && (
+              <View className="absolute -top-1 -right-1 bg-red-600 rounded-full w-5 h-5 flex items-center justify-center">
+                <Text className="text-xs text-white">{getCartCount() > 99 ? '99+' : getCartCount()}</Text>
+              </View>
+            )}
+          </View>
         </View>
       </View>
 
-      {/* 筛选栏 */}
-      <View className="bg-white border-b border-gray-100">
-        <View className="flex items-center justify-between px-4 py-2">
-          {/* 分类筛选 */}
-          <View className="flex items-center gap-2 overflow-x-auto flex-1">
+      {/* 分类筛选栏 */}
+      {categories.length > 0 && (
+        <View className="bg-white border-b border-gray-100">
+          <View className="flex items-center px-4 py-2 overflow-x-auto" style={{ whiteSpace: 'nowrap' }}>
             <Badge
               variant={selectedCategory === '' ? 'default' : 'outline'}
-              className="whitespace-nowrap"
+              className="inline-flex mr-2"
               onClick={() => handleCategoryChange('')}
             >
               全部
@@ -241,49 +304,40 @@ export default function Index() {
               <Badge
                 key={cat}
                 variant={selectedCategory === cat ? 'default' : 'outline'}
-                className="whitespace-nowrap"
+                className="inline-flex mr-2"
                 onClick={() => handleCategoryChange(cat)}
               >
                 {cat}
               </Badge>
             ))}
           </View>
-          
-          {/* 排序按钮 */}
-          <View className="flex items-center gap-2">
-            <View className="flex-shrink-0 ml-1 px-3 py-2 bg-gray-100 rounded-lg"
-              onClick={() => setShowFilter(!showFilter)}
-            >
-              <ArrowUpDown size={16} color="#6b7280" />
-            </View>
-          </View>
         </View>
+      )}
 
-        {/* 排序选项 */}
-        {showFilter && (
-          <View className="px-4 py-2 bg-gray-50 border-t border-gray-100">
-            <View className="flex items-center gap-2">
-              {[
-                { value: 'default', label: '默认' },
-                { value: 'price_asc', label: '价格↑' },
-                { value: 'price_desc', label: '价格↓' },
-                { value: 'newest', label: '最新' },
-              ].map((item) => (
-                <View
-                  key={item.value}
-                  className={`px-3 py-1 rounded-full text-sm ${
-                    sortBy === item.value
-                      ? 'bg-red-600 text-white'
-                      : 'bg-white text-gray-600 border border-gray-200'
-                  }`}
-                  onClick={() => handleSortChange(item.value)}
-                >
-                  <Text>{item.label}</Text>
-                </View>
-              ))}
+      {/* 排序栏 */}
+      <View className="bg-white px-4 py-2 flex items-center justify-between border-b border-gray-100">
+        <View className="flex items-center gap-4">
+          {[
+            { value: 'default', label: '综合' },
+            { value: 'newest', label: '最新' },
+            { value: 'price_asc', label: '价格↑' },
+            { value: 'price_desc', label: '价格↓' },
+          ].map((item) => (
+            <View
+              key={item.value}
+              className={`text-sm ${sortBy === item.value ? 'text-red-600 font-medium' : 'text-gray-600'}`}
+              onClick={() => handleSortChange(item.value)}
+            >
+              <Text>{item.label}</Text>
             </View>
-          </View>
-        )}
+          ))}
+        </View>
+        <View
+          className="flex items-center gap-1 text-sm text-gray-600"
+          onClick={onRefresh}
+        >
+          <RefreshCw size={16} color="#6b7280" className={refreshing ? 'animate-spin' : ''} />
+        </View>
       </View>
 
       {/* 搜索状态提示 */}
@@ -295,20 +349,10 @@ export default function Index() {
         </View>
       )}
 
-      {/* 下拉刷新提示 */}
-      {refreshing && (
-        <View className="flex items-center justify-center py-2 bg-gray-50">
-          <RefreshCw size={16} color="#dc2626" className="animate-spin mr-2" />
-          <Text className="text-sm text-gray-500">刷新中...</Text>
-        </View>
-      )}
-
       {/* 商品列表 */}
       <View className="p-4">
         {loading ? (
-          <View className="flex flex-col items-center justify-center py-20">
-            <Text className="text-gray-500">加载中...</Text>
-          </View>
+          renderSkeleton()
         ) : products.length === 0 ? (
           <View className="flex flex-col items-center justify-center py-20">
             <Package size={64} color="#d1d5db" />
@@ -320,25 +364,22 @@ export default function Index() {
                 variant="outline"
                 size="sm"
                 className="mt-4"
-                onClick={() => {
-                  clearSearch()
-                  setSelectedCategory('')
-                }}
+                onClick={clearSearch}
               >
                 查看全部商品
               </Button>
             )}
           </View>
         ) : (
-          <>
-            <View className="grid grid-cols-2 gap-3">
-              {products.map((product) => (
-                <Card
-                  key={product.id}
-                  className="overflow-hidden"
-                  onClick={() => goToDetail(product.id)}
-                >
-                  <CardContent className="p-0">
+          <View className="grid grid-cols-2 gap-3">
+            {products.map((product) => (
+              <Card
+                key={product.id}
+                className="overflow-hidden"
+                onClick={() => goToDetail(product.id)}
+              >
+                <CardContent className="p-0">
+                  <View className="relative">
                     {product.images?.[0] ? (
                       <Image
                         src={product.images[0]}
@@ -350,45 +391,46 @@ export default function Index() {
                         <Package size={48} color="#d1d5db" />
                       </View>
                     )}
-                    <View className="p-3">
-                      <Text className="block text-sm font-medium truncate">
-                        {product.name}
-                      </Text>
+                    {product.stock <= 0 && (
+                      <View className="absolute inset-0 bg-black bg-opacity-50 flex items-center justify-center">
+                        <Text className="text-white font-medium">已售罄</Text>
+                      </View>
+                    )}
+                  </View>
+                  <View className="p-3">
+                    <Text className="block text-sm font-medium truncate">
+                      {product.name}
+                    </Text>
+                    <View className="flex items-center gap-2 mt-1">
                       {product.category && (
-                        <Badge variant="outline" className="mt-1">
+                        <Badge variant="outline" className="text-xs">
                           {product.category}
                         </Badge>
                       )}
-                      <View className="flex items-center justify-between mt-2">
-                        <Text className="text-lg font-bold text-red-600">
-                          ¥{product.price}
-                        </Text>
-                        <Button
-                          size="sm"
-                          onClick={(e) => addToCart(product, e)}
-                        >
-                          加入购物车
-                        </Button>
-                      </View>
+                      {product.sales_count && product.sales_count > 0 && (
+                        <View className="flex items-center gap-1">
+                          <TrendingUp size={12} color="#9ca3af" />
+                          <Text className="text-xs text-gray-500">{product.sales_count}已售</Text>
+                        </View>
+                      )}
                     </View>
-                  </CardContent>
-                </Card>
-              ))}
-            </View>
-            
-            {/* 下拉刷新按钮 */}
-            <View className="mt-4 pb-4">
-              <Button
-                variant="outline"
-                className="w-full"
-                onClick={onRefresh}
-                disabled={refreshing}
-              >
-                <RefreshCw size={16} color="#6b7280" className="mr-2" />
-                {refreshing ? '刷新中...' : '下拉刷新'}
-              </Button>
-            </View>
-          </>
+                    <View className="flex items-center justify-between mt-2">
+                      <Text className="text-lg font-bold text-red-600">
+                        ¥{product.price}
+                      </Text>
+                      <Button
+                        size="sm"
+                        onClick={(e) => addToCart(product, e)}
+                        disabled={product.stock <= 0}
+                      >
+                        加入购物车
+                      </Button>
+                    </View>
+                  </View>
+                </CardContent>
+              </Card>
+            ))}
+          </View>
         )}
       </View>
     </View>

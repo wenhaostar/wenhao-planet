@@ -1,9 +1,11 @@
 import { View, Text, Image } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useState, useEffect } from 'react'
-import { User, ChevronRight, Wallet, Ticket, Settings, Bell } from 'lucide-react-taro'
+import { User, ChevronRight, Wallet, Ticket, Settings, Bell, ShoppingBag, MapPin, Heart, Headphones, LogOut } from 'lucide-react-taro'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Network } from '@/network'
 
 interface UserInfo {
@@ -15,6 +17,7 @@ interface UserInfo {
 interface OrderStats {
   pending: number
   paid: number
+  shipped: number
   completed: number
 }
 
@@ -28,9 +31,11 @@ export default function Profile() {
     avatar: ''
   })
   const [isLoggedIn, setIsLoggedIn] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [orderStats, setOrderStats] = useState<OrderStats>({
     pending: 0,
     paid: 0,
+    shipped: 0,
     completed: 0
   })
   const [balance, setBalance] = useState<Balance | null>(null)
@@ -38,20 +43,25 @@ export default function Profile() {
   const [unreadCount, setUnreadCount] = useState(0)
 
   useEffect(() => {
-    loadUserInfo()
-    loadOrderStats()
-    loadBalance()
-    loadCouponCount()
-    loadUnreadCount()
+    loadData()
   }, [])
 
   // 页面显示时重新加载
   Taro.useDidShow(() => {
-    loadUserInfo()
-    loadBalance()
-    loadCouponCount()
-    loadUnreadCount()
+    loadData()
   })
+
+  const loadData = async () => {
+    setLoading(true)
+    loadUserInfo()
+    await Promise.all([
+      loadOrderStats(),
+      loadBalance(),
+      loadCouponCount(),
+      loadUnreadCount()
+    ])
+    setLoading(false)
+  }
 
   const loadUserInfo = () => {
     const loggedIn = Taro.getStorageSync('isLoggedIn')
@@ -91,6 +101,7 @@ export default function Profile() {
         const stats = {
           pending: orders.filter((o: any) => o.status === 'pending').length,
           paid: orders.filter((o: any) => o.status === 'paid').length,
+          shipped: orders.filter((o: any) => o.status === 'shipped').length,
           completed: orders.filter((o: any) => o.status === 'completed').length
         }
         setOrderStats(stats)
@@ -199,90 +210,175 @@ export default function Profile() {
     Taro.navigateTo({ url: '/pages/notifications/notifications' })
   }
 
+  const goToAddress = () => {
+    Taro.navigateTo({ url: '/pages/address/address' })
+  }
+
+  const handleLogout = () => {
+    Taro.showModal({
+      title: '提示',
+      content: '确定要退出登录吗？',
+      success: (res) => {
+        if (res.confirm) {
+          Taro.removeStorageSync('isLoggedIn')
+          Taro.removeStorageSync('userInfo')
+          Taro.removeStorageSync('userId')
+          setIsLoggedIn(false)
+          setUserInfo({ nickname: '游客', avatar: '' })
+          Taro.showToast({ title: '已退出登录', icon: 'success' })
+        }
+      }
+    })
+  }
+
+  // 渲染骨架屏
+  const renderSkeleton = () => (
+    <View className="min-h-screen bg-gray-50">
+      <View className="p-4">
+        <Card className="mb-4">
+          <CardContent className="p-4">
+            <View className="flex items-center gap-4">
+              <Skeleton className="w-16 h-16 rounded-full" />
+              <View className="flex-1">
+                <Skeleton className="h-5 w-24 mb-2" />
+                <Skeleton className="h-4 w-16" />
+              </View>
+            </View>
+          </CardContent>
+        </Card>
+        <Card className="mb-4">
+          <CardContent className="p-4">
+            <View className="flex justify-around">
+              <View className="text-center">
+                <Skeleton className="h-6 w-16 mx-auto mb-1" />
+                <Skeleton className="h-4 w-10 mx-auto" />
+              </View>
+              <View className="text-center">
+                <Skeleton className="h-6 w-16 mx-auto mb-1" />
+                <Skeleton className="h-4 w-10 mx-auto" />
+              </View>
+            </View>
+          </CardContent>
+        </Card>
+        <Card className="mb-4">
+          <CardContent className="p-4">
+            <Skeleton className="h-5 w-24 mb-4" />
+            <View className="flex justify-around">
+              {[1, 2, 3, 4].map(i => (
+                <View key={i} className="text-center">
+                  <Skeleton className="w-10 h-10 rounded-full mx-auto mb-1" />
+                  <Skeleton className="h-4 w-12 mx-auto" />
+                </View>
+              ))}
+            </View>
+          </CardContent>
+        </Card>
+      </View>
+    </View>
+  )
+
+  if (loading) {
+    return renderSkeleton()
+  }
+
   return (
     <View className="min-h-screen bg-gray-50">
-      {/* 顶部设置和通知按钮 */}
-      <View className="fixed top-0 right-0 z-50 flex items-center gap-2 p-3">
-        <View className="relative" onClick={goToNotifications}>
-          <Bell size={24} color="#6b7280" />
-          {unreadCount > 0 && (
-            <View className="absolute -top-1 -right-1 bg-red-600 rounded-full min-w-4 h-4 flex items-center justify-center px-1">
-              <Text className="text-xs text-white">{unreadCount > 99 ? '99+' : unreadCount}</Text>
-            </View>
-          )}
-        </View>
-        <View onClick={goToSettings}>
-          <Settings size={24} color="#6b7280" />
-        </View>
-      </View>
-      {/* 顶部设置按钮 */}
-      <View
+      {/* 顶部导航 */}
+      <View 
         style={{
           position: 'fixed',
           top: 0,
+          left: 0,
           right: 0,
-          zIndex: 100,
+          zIndex: 50,
           padding: '12px 16px',
+          backgroundColor: '#f9fafb'
         }}
-        onClick={goToSettings}
+        className="flex items-center justify-between"
       >
-        <Settings size={24} color="#6b7280" />
-      </View>
-
-      {/* 用户信息卡片 */}
-      <Card className="mx-4 mt-4">
-        <CardContent className="p-4">
-          <View className="flex items-center gap-4">
-            <View className="relative">
-              {userInfo.avatar ? (
-                <Image
-                  src={userInfo.avatar}
-                  className="w-16 h-16 rounded-full"
-                  mode="aspectFill"
-                />
-              ) : (
-                <View className="w-16 h-16 rounded-full bg-gray-200 flex items-center justify-center">
-                  <User size={32} color="#9ca3af" />
-                </View>
-              )}
-            </View>
-            <View className="flex-1">
-              <Text className="text-lg font-semibold">{userInfo.nickname}</Text>
-              <Text className="text-sm text-gray-500 mt-1">
-                {isLoggedIn ? '已登录' : '游客模式'}
-              </Text>
-            </View>
-            {!isLoggedIn && (
-              <View onClick={goToLogin}>
-                <Text className="text-sm text-red-600">去登录</Text>
+        <Text className="text-lg font-semibold">我的</Text>
+        <View className="flex items-center gap-3">
+          <View className="relative" onClick={goToNotifications}>
+            <Bell size={22} color="#6b7280" />
+            {unreadCount > 0 && (
+              <View className="absolute -top-1 -right-1 bg-red-600 rounded-full min-w-4 h-4 flex items-center justify-center px-1">
+                <Text className="text-xs text-white">{unreadCount > 99 ? '99+' : unreadCount}</Text>
               </View>
             )}
           </View>
-        </CardContent>
-      </Card>
+          <View onClick={goToSettings}>
+            <Settings size={22} color="#6b7280" />
+          </View>
+        </View>
+      </View>
+
+      {/* 用户信息卡片 */}
+      <View className="pt-12">
+        <Card className="mx-4 mt-4">
+          <CardContent className="p-4">
+            <View className="flex items-center gap-4">
+              <View className="relative">
+                {userInfo.avatar ? (
+                  <Image
+                    src={userInfo.avatar}
+                    className="w-16 h-16 rounded-full"
+                    mode="aspectFill"
+                  />
+                ) : (
+                  <View className="w-16 h-16 rounded-full bg-gradient-to-br from-red-400 to-red-600 flex items-center justify-center">
+                    <User size={32} color="#fff" />
+                  </View>
+                )}
+                {isLoggedIn && (
+                  <View className="absolute bottom-0 right-0 bg-green-500 rounded-full p-1">
+                    <View className="w-2 h-2 rounded-full bg-white" />
+                  </View>
+                )}
+              </View>
+              <View className="flex-1">
+                <Text className="text-lg font-semibold">{userInfo.nickname}</Text>
+                <Text className="text-sm text-gray-500 mt-1">
+                  {isLoggedIn ? userInfo.phone || '已登录' : '游客模式'}
+                </Text>
+              </View>
+              {!isLoggedIn ? (
+                <Button size="sm" onClick={goToLogin}>
+                  登录
+                </Button>
+              ) : (
+                <View onClick={handleLogout}>
+                  <LogOut size={20} color="#9ca3af" />
+                </View>
+              )}
+            </View>
+          </CardContent>
+        </Card>
+      </View>
 
       {/* 资产卡片 */}
       <Card className="mx-4 mt-4">
         <CardContent className="p-4">
           <View className="flex justify-around">
             <View className="flex flex-col items-center" onClick={goToRecharge}>
-              <Wallet size={24} color="#dc2626" />
-              <Text className="text-lg font-bold mt-1">¥{balance?.balance || '0.00'}</Text>
+              <View className="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center mb-1">
+                <Wallet size={20} color="#dc2626" />
+              </View>
+              <Text className="text-xl font-bold">¥{balance?.balance || '0.00'}</Text>
               <Text className="text-xs text-gray-500">余额</Text>
             </View>
             
             <View className="w-px bg-gray-200" />
             
             <View className="flex flex-col items-center" onClick={goToCoupons}>
-              <View className="relative">
-                <Ticket size={24} color="#dc2626" />
+              <View className="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center mb-1 relative">
+                <Ticket size={20} color="#dc2626" />
                 {couponCount > 0 && (
-                  <View className="absolute -top-1 -right-1 bg-red-600 rounded-full w-4 h-4 flex items-center justify-center">
-                    <Text className="text-xs text-white">{couponCount}</Text>
+                  <View className="absolute -top-1 -right-1 bg-red-600 rounded-full w-5 h-5 flex items-center justify-center">
+                    <Text className="text-xs text-white">{couponCount > 99 ? '99+' : couponCount}</Text>
                   </View>
                 )}
               </View>
-              <Text className="text-lg font-bold mt-1">{couponCount}</Text>
+              <Text className="text-xl font-bold">{couponCount}</Text>
               <Text className="text-xs text-gray-500">优惠券</Text>
             </View>
           </View>
@@ -292,7 +388,7 @@ export default function Profile() {
       {/* 订单统计 */}
       <Card className="mx-4 mt-4">
         <CardContent className="p-4">
-          <View className="flex items-center justify-between mb-3">
+          <View className="flex items-center justify-between mb-4">
             <Text className="font-semibold">我的订单</Text>
             <View className="flex items-center" onClick={() => goToOrders()}>
               <Text className="text-sm text-gray-500">全部订单</Text>
@@ -306,36 +402,53 @@ export default function Profile() {
               onClick={() => goToOrders('pending')}
             >
               <View className="relative">
-                <View className="w-6 h-6 rounded-full bg-orange-100 flex items-center justify-center">
-                  <Text className="text-orange-500 text-xs">待</Text>
+                <View className="w-12 h-12 rounded-full bg-orange-100 flex items-center justify-center">
+                  <ShoppingBag size={22} color="#f59e0b" />
                 </View>
                 {orderStats.pending > 0 && (
-                  <View className="absolute -top-1 -right-1 bg-red-600 rounded-full w-4 h-4 flex items-center justify-center">
-                    <Text className="text-xs text-white">{orderStats.pending}</Text>
+                  <View className="absolute -top-1 -right-1 bg-red-600 rounded-full w-5 h-5 flex items-center justify-center">
+                    <Text className="text-xs text-white">{orderStats.pending > 99 ? '99+' : orderStats.pending}</Text>
                   </View>
                 )}
               </View>
-              <Text className="text-xs text-gray-600 mt-1">待支付</Text>
+              <Text className="text-xs text-gray-600 mt-2">待支付</Text>
             </View>
             
             <View 
               className="flex flex-col items-center"
               onClick={() => goToOrders('paid')}
             >
-              <View className="w-6 h-6 rounded-full bg-blue-100 flex items-center justify-center">
-                <Text className="text-blue-500 text-xs">已</Text>
+              <View className="w-12 h-12 rounded-full bg-blue-100 flex items-center justify-center">
+                <ShoppingBag size={22} color="#3b82f6" />
               </View>
-              <Text className="text-xs text-gray-600 mt-1">已支付</Text>
+              <Text className="text-xs text-gray-600 mt-2">已支付</Text>
+            </View>
+            
+            <View 
+              className="flex flex-col items-center"
+              onClick={() => goToOrders('shipped')}
+            >
+              <View className="relative">
+                <View className="w-12 h-12 rounded-full bg-purple-100 flex items-center justify-center">
+                  <ShoppingBag size={22} color="#8b5cf6" />
+                </View>
+                {orderStats.shipped > 0 && (
+                  <View className="absolute -top-1 -right-1 bg-red-600 rounded-full w-5 h-5 flex items-center justify-center">
+                    <Text className="text-xs text-white">{orderStats.shipped > 99 ? '99+' : orderStats.shipped}</Text>
+                  </View>
+                )}
+              </View>
+              <Text className="text-xs text-gray-600 mt-2">已发货</Text>
             </View>
             
             <View 
               className="flex flex-col items-center"
               onClick={() => goToOrders('completed')}
             >
-              <View className="w-6 h-6 rounded-full bg-green-100 flex items-center justify-center">
-                <Text className="text-green-500 text-xs">完</Text>
+              <View className="w-12 h-12 rounded-full bg-green-100 flex items-center justify-center">
+                <ShoppingBag size={22} color="#22c55e" />
               </View>
-              <Text className="text-xs text-gray-600 mt-1">已完成</Text>
+              <Text className="text-xs text-gray-600 mt-2">已完成</Text>
             </View>
           </View>
         </CardContent>
@@ -346,36 +459,102 @@ export default function Profile() {
         <CardContent className="p-0">
           <View
             className="flex items-center justify-between p-4 border-b border-gray-100"
-            onClick={goToRecharge}
+            onClick={goToAddress}
           >
             <View className="flex items-center gap-3">
-              <Wallet size={20} color="#dc2626" />
-              <Text>充值中心</Text>
+              <View className="w-8 h-8 rounded-lg bg-blue-100 flex items-center justify-center">
+                <MapPin size={18} color="#3b82f6" />
+              </View>
+              <Text>收货地址</Text>
             </View>
-            <ChevronRight size={20} color="#9ca3af" />
+            <ChevronRight size={18} color="#9ca3af" />
+          </View>
+
+          <View
+            className="flex items-center justify-between p-4 border-b border-gray-100"
+            onClick={() => Taro.showToast({ title: '功能开发中', icon: 'none' })}
+          >
+            <View className="flex items-center gap-3">
+              <View className="w-8 h-8 rounded-lg bg-red-100 flex items-center justify-center">
+                <Heart size={18} color="#dc2626" />
+              </View>
+              <Text>我的收藏</Text>
+            </View>
+            <ChevronRight size={18} color="#9ca3af" />
+          </View>
+
+          <View
+            className="flex items-center justify-between p-4 border-b border-gray-100"
+            onClick={goToCoupons}
+          >
+            <View className="flex items-center gap-3">
+              <View className="w-8 h-8 rounded-lg bg-orange-100 flex items-center justify-center">
+                <Ticket size={18} color="#f59e0b" />
+              </View>
+              <Text>优惠券</Text>
+            </View>
+            <View className="flex items-center gap-2">
+              {couponCount > 0 && (
+                <Badge variant="destructive">{couponCount}张可用</Badge>
+              )}
+              <ChevronRight size={18} color="#9ca3af" />
+            </View>
           </View>
 
           <View
             className="flex items-center justify-between p-4"
-            onClick={goToCoupons}
+            onClick={goToRecharge}
           >
             <View className="flex items-center gap-3">
-              <Ticket size={20} color="#dc2626" />
-              <Text>优惠券</Text>
+              <View className="w-8 h-8 rounded-lg bg-green-100 flex items-center justify-center">
+                <Wallet size={18} color="#22c55e" />
+              </View>
+              <Text>充值中心</Text>
             </View>
-            <ChevronRight size={20} color="#9ca3af" />
+            <ChevronRight size={18} color="#9ca3af" />
+          </View>
+        </CardContent>
+      </Card>
+
+      {/* 其他功能 */}
+      <Card className="mx-4 mt-4">
+        <CardContent className="p-0">
+          <View
+            className="flex items-center justify-between p-4 border-b border-gray-100"
+            onClick={() => Taro.showToast({ title: '功能开发中', icon: 'none' })}
+          >
+            <View className="flex items-center gap-3">
+              <View className="w-8 h-8 rounded-lg bg-purple-100 flex items-center justify-center">
+                <Headphones size={18} color="#8b5cf6" />
+              </View>
+              <Text>客服中心</Text>
+            </View>
+            <ChevronRight size={18} color="#9ca3af" />
+          </View>
+
+          <View
+            className="flex items-center justify-between p-4"
+            onClick={goToSettings}
+          >
+            <View className="flex items-center gap-3">
+              <View className="w-8 h-8 rounded-lg bg-gray-100 flex items-center justify-center">
+                <Settings size={18} color="#6b7280" />
+              </View>
+              <Text>设置</Text>
+            </View>
+            <ChevronRight size={18} color="#9ca3af" />
           </View>
         </CardContent>
       </Card>
 
       {/* 登录提示 */}
       {!isLoggedIn && (
-        <Card className="mx-4 mt-4 border-2 border-red-200">
+        <Card className="mx-4 mt-4 mb-4 border-2 border-red-200 bg-red-50">
           <CardContent className="p-4">
             <View className="flex items-center justify-between">
-              <View>
-                <Text className="font-semibold">登录领取优惠券</Text>
-                <Text className="text-sm text-gray-500 mt-1">新用户登录即送3元无门槛优惠券</Text>
+              <View className="flex-1" style={{ marginRight: '8px' }}>
+                <Text className="font-semibold text-red-600">登录领取优惠券</Text>
+                <Text className="text-sm text-gray-600 mt-1">新用户登录即送3元无门槛优惠券</Text>
               </View>
               <Button size="sm" onClick={goToLogin}>
                 立即登录
