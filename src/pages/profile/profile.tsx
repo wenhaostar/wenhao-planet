@@ -1,7 +1,7 @@
 import { View, Text, Image } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useState, useEffect } from 'react'
-import { User, MapPin, ClipboardList, ChevronRight, Camera } from 'lucide-react-taro'
+import { User, MapPin, ClipboardList, ChevronRight, Camera, Store } from 'lucide-react-taro'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -160,6 +160,12 @@ export default function Profile() {
     })
   }
 
+  const goToMerchantLogin = () => {
+    Taro.navigateTo({
+      url: '/pages/merchant/login/login'
+    })
+  }
+
   return (
     <View className="min-h-screen bg-gray-50">
       {/* 用户信息卡片 */}
@@ -266,6 +272,22 @@ export default function Profile() {
             <View className="flex items-center gap-3">
               <ClipboardList size={20} color="#dc2626" />
               <Text>历史订单</Text>
+            </View>
+            <ChevronRight size={20} color="#9ca3af" />
+          </View>
+        </CardContent>
+      </Card>
+
+      {/* 商家入口 */}
+      <Card className="mx-4 mt-4">
+        <CardContent className="p-0">
+          <View
+            className="flex items-center justify-between p-4"
+            onClick={goToMerchantLogin}
+          >
+            <View className="flex items-center gap-3">
+              <Store size={20} color="#dc2626" />
+              <Text>商家后台</Text>
             </View>
             <ChevronRight size={20} color="#9ca3af" />
           </View>
