@@ -1,7 +1,7 @@
 import { View, Text, Image } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useState, useEffect } from 'react'
-import { Search, Package, X, RefreshCw, ShoppingCart, TrendingUp, Clock, ChevronRight } from 'lucide-react-taro'
+import { Search, Package, X, RefreshCw, ShoppingCart, TrendingUp, Clock, ChevronRight, Heart, Plus, Check } from 'lucide-react-taro'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -34,6 +34,7 @@ interface Product {
   sales_count?: number
   rating?: number
   weight?: number // 用于快递重量计算
+  isFavorite?: boolean
 }
 
 export default function Index() {
@@ -46,6 +47,8 @@ export default function Index() {
   const [banners, setBanners] = useState<any[]>([])
   const [currentBanner, setCurrentBanner] = useState(0)
   const [hotProducts, setHotProducts] = useState<Product[]>([])
+  const [favorites, setFavorites] = useState<string[]>([])
+  const [addingToCart, setAddingToCart] = useState<string | null>(null)
   
   // 下拉刷新
   const [refreshing, setRefreshing] = useState(false)
@@ -54,7 +57,27 @@ export default function Index() {
     loadProducts()
     loadBanners()
     loadHotProducts()
+    loadFavorites()
   }, [])
+
+  // 加载收藏列表
+  const loadFavorites = async () => {
+    try {
+      const userId = Taro.getStorageSync('userId')
+      if (!userId) return
+      
+      const res = await Network.request({
+        url: '/api/favorites',
+        method: 'GET',
+        data: { user_id: userId }
+      })
+      if (res.data?.data) {
+        setFavorites(res.data.data.map((f: any) => f.product_id))
+      }
+    } catch (error) {
+      console.error('加载收藏失败:', error)
+    }
+  }
 
   // 加载商品列表
   const loadProducts = async (params?: any) => {
@@ -241,8 +264,8 @@ export default function Index() {
     })
   }
 
-  // 添加到购物车
-  const addToCart = (product: Product, e: any) => {
+  // 添加到购物车（带动画）
+  const addToCart = async (product: Product, e: any) => {
     e.stopPropagation()
     
     if (product.stock <= 0) {
@@ -250,11 +273,20 @@ export default function Index() {
       return
     }
     
+    // 显示加载动画
+    setAddingToCart(product.id)
+    
+    // 震动反馈
+    if (Taro.getEnv() === Taro.ENV_TYPE.WEAPP) {
+      Taro.vibrateShort({ type: 'light' })
+    }
+    
     const cart = Taro.getStorageSync('cart') || []
     const existItem = cart.find((item: any) => item.productId === product.id)
 
     if (existItem) {
       if (existItem.quantity >= product.stock) {
+        setAddingToCart(null)
         Taro.showToast({ title: '库存不足', icon: 'none' })
         return
       }
@@ -274,7 +306,53 @@ export default function Index() {
     }
 
     Taro.setStorageSync('cart', cart)
-    Taro.showToast({ title: '已加入购物车', icon: 'success' })
+    
+    // 延迟关闭动画，显示成功提示
+    setTimeout(() => {
+      setAddingToCart(null)
+      Taro.showToast({ title: '已加入购物车', icon: 'success' })
+    }, 300)
+  }
+
+  // 切换收藏
+  const toggleFavorite = async (productId: string, e: any) => {
+    e.stopPropagation()
+    
+    const userId = Taro.getStorageSync('userId')
+    if (!userId) {
+      Taro.showToast({ title: '请先登录', icon: 'none' })
+      return
+    }
+
+    // 震动反馈
+    if (Taro.getEnv() === Taro.ENV_TYPE.WEAPP) {
+      Taro.vibrateShort({ type: 'light' })
+    }
+    
+    try {
+      const isFavorite = favorites.includes(productId)
+      
+      if (isFavorite) {
+        await Network.request({
+          url: '/api/favorites/remove',
+          method: 'POST',
+          data: { user_id: userId, product_id: productId }
+        })
+        setFavorites(favorites.filter(id => id !== productId))
+        Taro.showToast({ title: '已取消收藏', icon: 'success' })
+      } else {
+        await Network.request({
+          url: '/api/favorites/add',
+          method: 'POST',
+          data: { user_id: userId, product_id: productId }
+        })
+        setFavorites([...favorites, productId])
+        Taro.showToast({ title: '收藏成功', icon: 'success' })
+      }
+    } catch (error) {
+      console.error('收藏操作失败:', error)
+      Taro.showToast({ title: '操作失败', icon: 'none' })
+    }
   }
 
   // 跳转购物车
@@ -537,6 +615,17 @@ export default function Index() {
                         <Text className="text-white font-medium">已售罄</Text>
                       </View>
                     )}
+                    {/* 收藏按钮 */}
+                    <View
+                      className="absolute top-2 right-2 w-8 h-8 rounded-full bg-white bg-opacity-90 flex items-center justify-center shadow-sm"
+                      onClick={(e) => toggleFavorite(product.id, e)}
+                    >
+                      <Heart
+                        size={18}
+                        color={favorites.includes(product.id) ? '#dc2626' : '#9ca3af'}
+                        filled={favorites.includes(product.id)}
+                      />
+                    </View>
                   </View>
                   <View className="p-3">
                     <Text className="block text-sm font-medium truncate">
@@ -565,13 +654,20 @@ export default function Index() {
                       <Text className="text-lg font-bold text-red-600">
                         ¥{product.price}
                       </Text>
-                      <Button
-                        size="sm"
+                      <View
+                        className={`w-8 h-8 rounded-full flex items-center justify-center ${
+                          addingToCart === product.id 
+                            ? 'bg-green-500' 
+                            : 'bg-red-600'
+                        }`}
                         onClick={(e) => addToCart(product, e)}
-                        disabled={product.stock <= 0}
                       >
-                        加入购物车
-                      </Button>
+                        {addingToCart === product.id ? (
+                          <Check size={18} color="#fff" />
+                        ) : (
+                          <Plus size={18} color="#fff" />
+                        )}
+                      </View>
                     </View>
                   </View>
                 </CardContent>
