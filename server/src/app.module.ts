@@ -11,6 +11,7 @@ import { BalanceModule } from './balance/balance.module';
 import { CouponModule } from './coupon/coupon.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { ServiceOrdersModule } from './service-orders/service-orders.module';
+import { CustomerMessagesModule } from './customer-messages/customer-messages.module';
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { ServiceOrdersModule } from './service-orders/service-orders.module';
     CouponModule,
     NotificationsModule,
     ServiceOrdersModule,
+    CustomerMessagesModule,
   ],
   controllers: [AppController],
   providers: [AppService],

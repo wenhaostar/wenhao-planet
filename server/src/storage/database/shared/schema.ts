@@ -238,6 +238,23 @@ export const serviceOrders = pgTable(
 	]
 );
 
+// 客服消息表
+export const customerMessages = pgTable(
+	"customer_messages",
+	{
+		id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+		user_id: varchar("user_id", { length: 100 }).notNull(),
+		type: varchar("type", { length: 20 }).notNull(), // user, service
+		content: text("content").notNull(),
+		is_read: boolean("is_read").default(false).notNull(),
+		created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+	},
+	(table) => [
+		index("customer_messages_user_id_idx").on(table.user_id),
+		index("customer_messages_created_at_idx").on(table.created_at),
+	]
+);
+
 // 类型导出
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
@@ -259,3 +276,5 @@ export type Coupon = typeof coupons.$inferSelect;
 export type InsertCoupon = typeof coupons.$inferInsert;
 export type ServiceOrder = typeof serviceOrders.$inferSelect;
 export type InsertServiceOrder = typeof serviceOrders.$inferInsert;
+export type CustomerMessage = typeof customerMessages.$inferSelect;
+export type InsertCustomerMessage = typeof customerMessages.$inferInsert;

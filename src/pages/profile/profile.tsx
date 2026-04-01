@@ -521,7 +521,7 @@ export default function Profile() {
         <CardContent className="p-0">
           <View
             className="flex items-center justify-between p-4 border-b border-gray-100"
-            onClick={() => Taro.showToast({ title: '功能开发中', icon: 'none' })}
+            onClick={() => Taro.navigateTo({ url: '/pages/customer-service/customer-service' })}
           >
             <View className="flex items-center gap-3">
               <View className="w-8 h-8 rounded-lg bg-purple-100 flex items-center justify-center">

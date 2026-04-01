@@ -17,6 +17,8 @@ export default defineAppConfig({
     'pages/address/address',
     'pages/express/express',
     'pages/takeout/takeout',
+    'pages/customer-service/customer-service',
+    'pages/customer-chat/customer-chat',
     'pages/merchant/login/login',
     'pages/merchant/orders/orders',
     'pages/merchant/manage/manage',
