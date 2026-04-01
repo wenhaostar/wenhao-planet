@@ -8,6 +8,7 @@ export default defineAppConfig({
     'pages/success/success',
     'pages/orders/orders',
     'pages/order-detail/order-detail',
+    'pages/profile/profile',
     'pages/address/address',
     'pages/merchant/login/login',
     'pages/merchant/orders/orders',
@@ -37,10 +38,10 @@ export default defineAppConfig({
         selectedIconPath: './assets/tabbar/shopping-cart-active.png',
       },
       {
-        pagePath: 'pages/orders/orders',
-        text: '订单',
-        iconPath: './assets/tabbar/clipboard-list.png',
-        selectedIconPath: './assets/tabbar/clipboard-list-active.png',
+        pagePath: 'pages/profile/profile',
+        text: '我的',
+        iconPath: './assets/tabbar/user.png',
+        selectedIconPath: './assets/tabbar/user-active.png',
       }
     ]
   }

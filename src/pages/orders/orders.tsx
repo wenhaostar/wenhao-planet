@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import { ClipboardList } from 'lucide-react-taro'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Network } from '@/network'
 
 interface Order {
@@ -29,11 +30,25 @@ const statusConfig: Record<string, { label: string; variant: 'default' | 'second
 
 export default function Orders() {
   const [orders, setOrders] = useState<Order[]>([])
+  const [allOrders, setAllOrders] = useState<Order[]>([])
   const [loading, setLoading] = useState(true)
+  const [currentStatus, setCurrentStatus] = useState<string>('all')
 
   useEffect(() => {
+    const params = Taro.getCurrentInstance().router?.params
+    if (params?.status) {
+      setCurrentStatus(params.status)
+    }
     loadOrders()
   }, [])
+
+  useEffect(() => {
+    if (currentStatus === 'all') {
+      setOrders(allOrders)
+    } else {
+      setOrders(allOrders.filter(o => o.status === currentStatus))
+    }
+  }, [currentStatus, allOrders])
 
   const loadOrders = async () => {
     try {
@@ -46,7 +61,13 @@ export default function Orders() {
       })
       console.log('订单列表响应:', res.data)
       if (res.data?.data) {
-        setOrders(res.data.data)
+        setAllOrders(res.data.data)
+        const params = Taro.getCurrentInstance().router?.params
+        if (params?.status) {
+          setOrders(res.data.data.filter((o: Order) => o.status === params.status))
+        } else {
+          setOrders(res.data.data)
+        }
       }
     } catch (error) {
       console.error('加载订单失败:', error)
@@ -72,6 +93,18 @@ export default function Orders() {
 
   return (
     <View className="min-h-screen bg-gray-50">
+      {/* 状态筛选 */}
+      <View className="bg-white px-4 py-3 sticky top-0 z-10">
+        <Tabs value={currentStatus} onValueChange={setCurrentStatus}>
+          <TabsList>
+            <TabsTrigger value="all">全部</TabsTrigger>
+            <TabsTrigger value="pending">待支付</TabsTrigger>
+            <TabsTrigger value="paid">已支付</TabsTrigger>
+            <TabsTrigger value="completed">已完成</TabsTrigger>
+          </TabsList>
+        </Tabs>
+      </View>
+
       {loading ? (
         <View className="flex flex-col items-center justify-center py-20">
           <Text className="text-gray-500">加载中...</Text>
@@ -79,7 +112,9 @@ export default function Orders() {
       ) : orders.length === 0 ? (
         <View className="flex flex-col items-center justify-center py-20">
           <ClipboardList size={64} color="#d1d5db" />
-          <Text className="block text-gray-500 mt-4">暂无订单</Text>
+          <Text className="block text-gray-500 mt-4">
+            {currentStatus === 'all' ? '暂无订单' : `暂无${statusConfig[currentStatus]?.label || ''}订单`}
+          </Text>
         </View>
       ) : (
         <View className="p-4 space-y-3">
