@@ -33,7 +33,7 @@ export default function MerchantLogin() {
         Taro.setStorageSync('merchantInfo', res.data.data.merchant)
         Taro.showToast({ title: '登录成功', icon: 'success' })
         setTimeout(() => {
-          Taro.redirectTo({ url: '/pages/merchant/orders/orders' })
+          Taro.redirectTo({ url: '/pages/merchant/manage/manage' })
         }, 1000)
       }
     } catch (error) {

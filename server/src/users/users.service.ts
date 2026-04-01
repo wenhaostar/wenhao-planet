@@ -50,7 +50,7 @@ export class UsersService {
   }
 
   // 通过微信登录
-  async loginByWechat(code: string) {
+  async loginByWechat(code: string, nickname?: string, avatar?: string) {
     const client = getSupabaseClient();
 
     // 实际项目中需要通过 code 换取 openid
@@ -71,6 +71,8 @@ export class UsersService {
         .insert({
           openid,
           is_logged_in: true,
+          nickname: nickname || '微信用户',
+          avatar: avatar || '',
         })
         .select()
         .single();
@@ -83,11 +85,22 @@ export class UsersService {
       // 发放新用户优惠券
       await this.grantNewUserCoupon(user.id);
     } else {
-      // 更新登录状态
+      // 更新登录状态和用户信息
+      const updateData: any = { 
+        is_logged_in: true, 
+        updated_at: new Date().toISOString() 
+      };
+      if (nickname) updateData.nickname = nickname;
+      if (avatar) updateData.avatar = avatar;
+      
       await client
         .from('users')
-        .update({ is_logged_in: true, updated_at: new Date().toISOString() })
+        .update(updateData)
         .eq('id', user.id);
+      
+      // 更新返回的user对象
+      if (nickname) user.nickname = nickname;
+      if (avatar) user.avatar = avatar;
     }
 
     return user;

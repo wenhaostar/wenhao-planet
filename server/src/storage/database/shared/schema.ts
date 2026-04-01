@@ -38,16 +38,18 @@ export const products = pgTable(
 		stock: integer("stock").notNull().default(0),
 		images: jsonb("images").$type<string[]>().default(sql`'[]'::jsonb`),
 		category: varchar("category", { length: 100 }),
+		is_active: boolean("is_active").default(true).notNull(), // 上下架状态
 		created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 		updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow(),
 	},
 	(table) => [
 		index("products_category_idx").on(table.category),
 		index("products_created_at_idx").on(table.created_at),
+		index("products_is_active_idx").on(table.is_active),
 	]
 );
 
-// 商家表
+// 商家表（支持母账号和子账号）
 export const merchants = pgTable(
 	"merchants",
 	{
@@ -55,12 +57,16 @@ export const merchants = pgTable(
 		username: varchar("username", { length: 50 }).notNull().unique(),
 		password_hash: varchar("password_hash", { length: 255 }).notNull(),
 		name: varchar("name", { length: 100 }).notNull(),
+		account_type: varchar("account_type", { length: 20 }).notNull().default('sub'), // 'master' 或 'sub'
+		parent_id: varchar("parent_id", { length: 36 }), // 子账号的母账号ID
 		payment_qr_code_url: text("payment_qr_code_url"),
 		created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 		updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow(),
 	},
 	(table) => [
 		index("merchants_username_idx").on(table.username),
+		index("merchants_account_type_idx").on(table.account_type),
+		index("merchants_parent_id_idx").on(table.parent_id),
 	]
 );
 
@@ -93,6 +99,7 @@ export const orders = pgTable(
 		order_no: varchar("order_no", { length: 32 }).notNull().unique(),
 		user_id: varchar("user_id", { length: 100 }).notNull(),
 		address_id: varchar("address_id", { length: 36 }).notNull().references(() => addresses.id),
+		merchant_id: varchar("merchant_id", { length: 36 }), // 处理该订单的商家ID
 		total_amount: numeric("total_amount", { precision: 10, scale: 2 }).notNull(),
 		status: varchar("status", { length: 20 }).notNull().default('pending'),
 		payment_proof_url: text("payment_proof_url"),
@@ -106,6 +113,7 @@ export const orders = pgTable(
 		index("orders_status_idx").on(table.status),
 		index("orders_created_at_idx").on(table.created_at),
 		index("orders_address_id_idx").on(table.address_id),
+		index("orders_merchant_id_idx").on(table.merchant_id),
 	]
 );
 

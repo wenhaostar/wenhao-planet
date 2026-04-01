@@ -37,9 +37,13 @@ export class UsersController {
 
   // 微信登录
   @Post('login/wechat')
-  async loginByWechat(@Body() body: { code: string }) {
+  async loginByWechat(@Body() body: { code: string; nickname?: string; avatar?: string }) {
     try {
-      const user = await this.usersService.loginByWechat(body.code);
+      const user = await this.usersService.loginByWechat(
+        body.code,
+        body.nickname,
+        body.avatar
+      );
       return {
         code: 200,
         msg: 'success',
