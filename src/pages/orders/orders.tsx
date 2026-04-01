@@ -1,0 +1,124 @@
+import { View, Text } from '@tarojs/components'
+import Taro from '@tarojs/taro'
+import { useState, useEffect } from 'react'
+import { ClipboardList } from 'lucide-react-taro'
+import { Card, CardContent } from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
+import { Network } from '@/network'
+
+interface Order {
+  id: string
+  order_no: string
+  status: string
+  total_amount: string
+  created_at: string
+  order_items: Array<{
+    product_name: string
+    quantity: number
+    price: string
+  }>
+}
+
+const statusConfig: Record<string, { label: string; variant: 'default' | 'secondary' | 'destructive' | 'outline' }> = {
+  pending: { label: '待支付', variant: 'secondary' },
+  paid: { label: '已支付', variant: 'default' },
+  shipped: { label: '已发货', variant: 'outline' },
+  completed: { label: '已完成', variant: 'default' },
+  cancelled: { label: '已取消', variant: 'destructive' }
+}
+
+export default function Orders() {
+  const [orders, setOrders] = useState<Order[]>([])
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    loadOrders()
+  }, [])
+
+  const loadOrders = async () => {
+    try {
+      setLoading(true)
+      const userId = Taro.getStorageSync('userId') || 'anonymous'
+      const res = await Network.request({
+        url: '/api/orders',
+        method: 'GET',
+        data: { user_id: userId }
+      })
+      console.log('订单列表响应:', res.data)
+      if (res.data?.data) {
+        setOrders(res.data.data)
+      }
+    } catch (error) {
+      console.error('加载订单失败:', error)
+      Taro.showToast({ title: '加载失败', icon: 'none' })
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const getStatusBadge = (status: string) => {
+    const config = statusConfig[status] || { label: status, variant: 'outline' as const }
+    return <Badge variant={config.variant}>{config.label}</Badge>
+  }
+
+  const goToPayment = (orderId: string) => {
+    Taro.navigateTo({ url: `/pages/payment/payment?id=${orderId}` })
+  }
+
+  return (
+    <View className="min-h-screen bg-gray-50">
+      {loading ? (
+        <View className="flex flex-col items-center justify-center py-20">
+          <Text className="text-gray-500">加载中...</Text>
+        </View>
+      ) : orders.length === 0 ? (
+        <View className="flex flex-col items-center justify-center py-20">
+          <ClipboardList size={64} color="#d1d5db" />
+          <Text className="block text-gray-500 mt-4">暂无订单</Text>
+        </View>
+      ) : (
+        <View className="p-4 space-y-3">
+          {orders.map((order) => (
+            <Card key={order.id}>
+              <CardContent className="p-4">
+                <View className="flex items-center justify-between mb-3">
+                  <Text className="text-xs text-gray-500">订单号: {order.order_no}</Text>
+                  {getStatusBadge(order.status)}
+                </View>
+
+                <View className="space-y-2 mb-3">
+                  {order.order_items?.map((item, index) => (
+                    <View key={index} className="flex justify-between text-sm">
+                      <Text className="text-gray-700">{item.product_name} x{item.quantity}</Text>
+                      <Text className="text-gray-600">¥{item.price}</Text>
+                    </View>
+                  ))}
+                </View>
+
+                <View className="flex items-center justify-between pt-3 border-t border-gray-100">
+                  <Text className="text-xs text-gray-500">
+                    {new Date(order.created_at).toLocaleString('zh-CN')}
+                  </Text>
+                  <Text className="text-lg font-bold text-red-600">
+                    ¥{order.total_amount}
+                  </Text>
+                </View>
+
+                {order.status === 'pending' && (
+                  <View className="mt-3 flex justify-end">
+                    <Badge
+                      className="cursor-pointer"
+                      onClick={() => goToPayment(order.id)}
+                    >
+                      去支付
+                    </Badge>
+                  </View>
+                )}
+              </CardContent>
+            </Card>
+          ))}
+        </View>
+      )}
+    </View>
+  )
+}

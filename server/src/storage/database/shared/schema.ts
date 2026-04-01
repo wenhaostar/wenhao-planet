@@ -1,0 +1,120 @@
+import { pgTable, serial, varchar, text, timestamp, integer, boolean, numeric, jsonb, index } from "drizzle-orm/pg-core"
+import { sql } from "drizzle-orm"
+
+
+// 系统健康检查表（禁止删除）
+export const healthCheck = pgTable("health_check", {
+	id: serial().notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow(),
+});
+
+// 商品表
+export const products = pgTable(
+	"products",
+	{
+		id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+		name: varchar("name", { length: 255 }).notNull(),
+		description: text("description"),
+		price: numeric("price", { precision: 10, scale: 2 }).notNull(),
+		stock: integer("stock").notNull().default(0),
+		images: jsonb("images").$type<string[]>().default(sql`'[]'::jsonb`),
+		category: varchar("category", { length: 100 }),
+		created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+		updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow(),
+	},
+	(table) => [
+		index("products_category_idx").on(table.category),
+		index("products_created_at_idx").on(table.created_at),
+	]
+);
+
+// 商家表
+export const merchants = pgTable(
+	"merchants",
+	{
+		id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+		username: varchar("username", { length: 50 }).notNull().unique(),
+		password_hash: varchar("password_hash", { length: 255 }).notNull(),
+		name: varchar("name", { length: 100 }).notNull(),
+		payment_qr_code_url: text("payment_qr_code_url"),
+		created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+		updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow(),
+	},
+	(table) => [
+		index("merchants_username_idx").on(table.username),
+	]
+);
+
+// 用户地址表
+export const addresses = pgTable(
+	"addresses",
+	{
+		id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+		user_id: varchar("user_id", { length: 100 }).notNull(),
+		receiver_name: varchar("receiver_name", { length: 50 }).notNull(),
+		phone: varchar("phone", { length: 20 }).notNull(),
+		province: varchar("province", { length: 50 }).notNull(),
+		city: varchar("city", { length: 50 }).notNull(),
+		district: varchar("district", { length: 50 }).notNull(),
+		detail_address: text("detail_address").notNull(),
+		is_default: boolean("is_default").default(false).notNull(),
+		created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+		updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow(),
+	},
+	(table) => [
+		index("addresses_user_id_idx").on(table.user_id),
+	]
+);
+
+// 订单表
+export const orders = pgTable(
+	"orders",
+	{
+		id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+		order_no: varchar("order_no", { length: 32 }).notNull().unique(),
+		user_id: varchar("user_id", { length: 100 }).notNull(),
+		address_id: varchar("address_id", { length: 36 }).notNull().references(() => addresses.id),
+		total_amount: numeric("total_amount", { precision: 10, scale: 2 }).notNull(),
+		status: varchar("status", { length: 20 }).notNull().default('pending'),
+		payment_proof_url: text("payment_proof_url"),
+		created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+		updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow(),
+	},
+	(table) => [
+		index("orders_order_no_idx").on(table.order_no),
+		index("orders_user_id_idx").on(table.user_id),
+		index("orders_status_idx").on(table.status),
+		index("orders_created_at_idx").on(table.created_at),
+		index("orders_address_id_idx").on(table.address_id),
+	]
+);
+
+// 订单商品明细表
+export const orderItems = pgTable(
+	"order_items",
+	{
+		id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+		order_id: varchar("order_id", { length: 36 }).notNull().references(() => orders.id, { onDelete: "cascade" }),
+		product_id: varchar("product_id", { length: 36 }).notNull().references(() => products.id),
+		product_name: varchar("product_name", { length: 255 }).notNull(),
+		quantity: integer("quantity").notNull(),
+		price: numeric("price", { precision: 10, scale: 2 }).notNull(),
+		created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+	},
+	(table) => [
+		index("order_items_order_id_idx").on(table.order_id),
+		index("order_items_product_id_idx").on(table.product_id),
+	]
+);
+
+// 类型导出
+export type Product = typeof products.$inferSelect;
+export type InsertProduct = typeof products.$inferInsert;
+export type Merchant = typeof merchants.$inferSelect;
+export type InsertMerchant = typeof merchants.$inferInsert;
+export type Address = typeof addresses.$inferSelect;
+export type InsertAddress = typeof addresses.$inferInsert;
+export type Order = typeof orders.$inferSelect;
+export type InsertOrder = typeof orders.$inferInsert;
+export type OrderItem = typeof orderItems.$inferSelect;
+export type InsertOrderItem = typeof orderItems.$inferInsert;

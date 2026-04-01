@@ -1,11 +1,46 @@
 export default defineAppConfig({
   pages: [
-    'pages/index/index'
+    'pages/index/index',
+    'pages/detail/detail',
+    'pages/cart/cart',
+    'pages/confirm/confirm',
+    'pages/payment/payment',
+    'pages/success/success',
+    'pages/orders/orders',
+    'pages/address/address',
+    'pages/merchant/login/login',
+    'pages/merchant/orders/orders',
   ],
   window: {
     backgroundTextStyle: 'light',
-    navigationBarBackgroundColor: '#fff',
-    navigationBarTitleText: 'WeChat',
+    navigationBarBackgroundColor: '#ffffff',
+    navigationBarTitleText: '购物交易平台',
     navigationBarTextStyle: 'black'
+  },
+  tabBar: {
+    color: '#9ca3af',
+    selectedColor: '#dc2626',
+    backgroundColor: '#ffffff',
+    borderStyle: 'black',
+    list: [
+      {
+        pagePath: 'pages/index/index',
+        text: '首页',
+        iconPath: './assets/tabbar/house.png',
+        selectedIconPath: './assets/tabbar/house-active.png',
+      },
+      {
+        pagePath: 'pages/cart/cart',
+        text: '购物车',
+        iconPath: './assets/tabbar/shopping-cart.png',
+        selectedIconPath: './assets/tabbar/shopping-cart-active.png',
+      },
+      {
+        pagePath: 'pages/orders/orders',
+        text: '订单',
+        iconPath: './assets/tabbar/clipboard-list.png',
+        selectedIconPath: './assets/tabbar/clipboard-list-active.png',
+      }
+    ]
   }
 })
