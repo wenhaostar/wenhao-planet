@@ -9,7 +9,7 @@ export class ProductsService {
 
     let query = client
       .from('products')
-      .select('id, name, price, images, stock, category, description, is_active, created_at', { count: 'exact' })
+      .select('id, name, price, images, stock, category, description, weight, is_active, created_at', { count: 'exact' })
       .eq('is_active', true) // 只返回上架商品
       .order('created_at', { ascending: false })
       .range(offset, offset + pageSize - 1);

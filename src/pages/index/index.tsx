@@ -1,13 +1,25 @@
 import { View, Text, Image } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useState, useEffect } from 'react'
-import { Search, Package, X, RefreshCw, ShoppingCart, TrendingUp } from 'lucide-react-taro'
+import { Search, Package, X, RefreshCw, ShoppingCart, TrendingUp, Clock } from 'lucide-react-taro'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Network } from '@/network'
+
+// 固定分类列表
+const FIXED_CATEGORIES = [
+  { name: '零食饮品', icon: '🍎', isNextDay: false },
+  { name: '水果', icon: '🍇', isNextDay: true },
+  { name: '早餐', icon: '🥐', isNextDay: true },
+  { name: '代收发快递', icon: '📦', isNextDay: false },
+  { name: '外卖代取', icon: '🛵', isNextDay: false },
+]
+
+// 次日达分类列表
+const NEXT_DAY_CATEGORIES = ['水果', '早餐']
 
 interface Product {
   id: string
@@ -20,6 +32,7 @@ interface Product {
   is_active: boolean
   sales_count?: number
   rating?: number
+  weight?: number // 用于快递重量计算
 }
 
 export default function Index() {
@@ -27,9 +40,6 @@ export default function Index() {
   const [loading, setLoading] = useState(true)
   const [searchKeyword, setSearchKeyword] = useState('')
   const [isSearching, setIsSearching] = useState(false)
-  
-  // 筛选和排序
-  const [categories, setCategories] = useState<string[]>([])
   const [selectedCategory, setSelectedCategory] = useState<string>('')
   const [sortBy, setSortBy] = useState<'default' | 'price_asc' | 'price_desc' | 'newest'>('default')
   
@@ -52,9 +62,6 @@ export default function Index() {
       console.log('商品列表响应:', res.data)
       if (res.data?.data) {
         setProducts(res.data.data)
-        // 提取分类
-        const cats = [...new Set(res.data.data.map((p: Product) => p.category).filter(Boolean))]
-        setCategories(cats as string[])
       }
     } catch (error) {
       console.error('加载商品失败:', error)
@@ -203,7 +210,9 @@ export default function Index() {
         image: product.images?.[0] || '',
         quantity: 1,
         selected: true,
-        stock: product.stock
+        stock: product.stock,
+        category: product.category,
+        weight: product.weight
       })
     }
 
@@ -290,29 +299,35 @@ export default function Index() {
       </View>
 
       {/* 分类筛选栏 */}
-      {categories.length > 0 && (
-        <View className="bg-white border-b border-gray-100">
-          <View className="flex items-center px-4 py-2 overflow-x-auto" style={{ whiteSpace: 'nowrap' }}>
-            <Badge
-              variant={selectedCategory === '' ? 'default' : 'outline'}
-              className="inline-flex mr-2"
-              onClick={() => handleCategoryChange('')}
-            >
-              全部
-            </Badge>
-            {categories.map((cat) => (
-              <Badge
-                key={cat}
-                variant={selectedCategory === cat ? 'default' : 'outline'}
-                className="inline-flex mr-2"
-                onClick={() => handleCategoryChange(cat)}
-              >
-                {cat}
-              </Badge>
-            ))}
+      <View className="bg-white border-b border-gray-100">
+        <View className="flex items-center px-4 py-3 overflow-x-auto" style={{ whiteSpace: 'nowrap' }}>
+          <View
+            className={`inline-flex items-center gap-1 mr-3 px-4 py-2 rounded-full ${
+              selectedCategory === '' ? 'bg-red-600' : 'bg-gray-100'
+            }`}
+            onClick={() => handleCategoryChange('')}
+          >
+            <Text className={selectedCategory === '' ? 'text-white' : 'text-gray-700'}>全部</Text>
           </View>
+          {FIXED_CATEGORIES.map((cat) => (
+            <View
+              key={cat.name}
+              className={`inline-flex items-center gap-1 mr-3 px-4 py-2 rounded-full ${
+                selectedCategory === cat.name ? 'bg-red-600' : 'bg-gray-100'
+              }`}
+              onClick={() => handleCategoryChange(cat.name)}
+            >
+              <Text>{cat.icon}</Text>
+              <Text className={selectedCategory === cat.name ? 'text-white' : 'text-gray-700'}>{cat.name}</Text>
+              {cat.isNextDay && (
+                <View className="ml-1 px-1 py-0 bg-orange-500 rounded">
+                  <Text className="text-xs text-white">次日达</Text>
+                </View>
+              )}
+            </View>
+          ))}
         </View>
-      )}
+      </View>
 
       {/* 排序栏 */}
       <View className="bg-white px-4 py-2 flex items-center justify-between border-b border-gray-100">
@@ -401,11 +416,17 @@ export default function Index() {
                     <Text className="block text-sm font-medium truncate">
                       {product.name}
                     </Text>
-                    <View className="flex items-center gap-2 mt-1">
+                    <View className="flex items-center gap-2 mt-1 flex-wrap">
                       {product.category && (
                         <Badge variant="outline" className="text-xs">
                           {product.category}
                         </Badge>
+                      )}
+                      {product.category && NEXT_DAY_CATEGORIES.includes(product.category) && (
+                        <View className="flex items-center gap-1 px-2 py-0 bg-orange-50 rounded">
+                          <Clock size={12} color="#f97316" />
+                          <Text className="text-xs text-orange-600">次日达</Text>
+                        </View>
                       )}
                       {product.sales_count && product.sales_count > 0 && (
                         <View className="flex items-center gap-1">

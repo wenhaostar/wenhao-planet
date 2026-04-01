@@ -16,6 +16,8 @@ interface CartItem {
   image: string
   quantity: number
   selected: boolean
+  category?: string
+  weight?: number // 用于快递重量计算
 }
 
 interface Address {
@@ -119,8 +121,65 @@ export default function Confirm() {
   }
 
   const getShippingFee = () => {
-    const subtotal = getSubtotal()
-    return subtotal >= 99 ? 0 : 10 // 满99免运费
+    // 计算各分类的商品金额
+    let foodAmount = 0 // 零食饮品
+    let fruitAmount = 0 // 水果
+    let breakfastAmount = 0 // 早餐
+    let expressWeight = 0 // 代收发快递重量（斤）
+    let takeoutAmount = 0 // 外卖代取
+    
+    checkoutItems.forEach(item => {
+      const itemTotal = parseFloat(item.price) * item.quantity
+      const category = item.category || ''
+      
+      if (category === '零食饮品') {
+        foodAmount += itemTotal
+      } else if (category === '水果') {
+        fruitAmount += itemTotal
+      } else if (category === '早餐') {
+        breakfastAmount += itemTotal
+      } else if (category === '代收发快递') {
+        // 快递重量计算：每个商品重量 * 数量
+        expressWeight += (item.weight || 1) * item.quantity
+      } else if (category === '外卖代取') {
+        takeoutAmount += itemTotal
+      }
+    })
+    
+    let shippingFee = 0
+    
+    // 零食饮品：满20元免运费，否则3元
+    if (foodAmount > 0 && foodAmount < 20) {
+      shippingFee += 3
+    }
+    
+    // 水果：满20元免运费，否则5元
+    if (fruitAmount > 0 && fruitAmount < 20) {
+      shippingFee += 5
+    }
+    
+    // 早餐：满20元免运费，否则2元
+    if (breakfastAmount > 0 && breakfastAmount < 20) {
+      shippingFee += 2
+    }
+    
+    // 代收发快递：五斤以下1元，五斤以上3元，大件5元
+    if (expressWeight > 0) {
+      if (expressWeight <= 5) {
+        shippingFee += 1
+      } else if (expressWeight <= 10) {
+        shippingFee += 3
+      } else {
+        shippingFee += 5
+      }
+    }
+    
+    // 外卖代取：固定运费3元
+    if (takeoutAmount > 0) {
+      shippingFee += 3
+    }
+    
+    return shippingFee
   }
 
   const getTotalPrice = () => {
@@ -402,27 +461,23 @@ export default function Confirm() {
               <Text className="text-sm text-gray-600">商品金额</Text>
               <Text className="text-sm">¥{getSubtotal().toFixed(2)}</Text>
             </View>
-            <View className="flex justify-between">
+            <View className="flex justify-between items-start">
               <Text className="text-sm text-gray-600">运费</Text>
-              <Text className="text-sm">
+              <View className="text-right">
                 {getShippingFee() === 0 ? (
-                  <Text className="text-green-600">免运费</Text>
+                  <Text className="text-sm text-green-600">免运费</Text>
                 ) : (
-                  `¥${getShippingFee().toFixed(2)}`
+                  <Text className="text-sm">¥{getShippingFee().toFixed(2)}</Text>
                 )}
-              </Text>
+                <Text className="text-xs text-gray-400 block mt-1">
+                  零食/水果/早餐满20元免运费
+                </Text>
+              </View>
             </View>
             {selectedCoupon && (
               <View className="flex justify-between">
                 <Text className="text-sm text-gray-600">优惠券</Text>
                 <Text className="text-sm text-red-600">-¥{getDiscount().toFixed(2)}</Text>
-              </View>
-            )}
-            {getShippingFee() > 0 && (
-              <View className="pt-2 border-t border-gray-100">
-                <Text className="text-xs text-gray-500">
-                  再购{(99 - getSubtotal()).toFixed(2)}元可享免运费
-                </Text>
               </View>
             )}
           </View>

@@ -1,12 +1,15 @@
 import { View, Text, Image } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useState, useEffect, useCallback } from 'react'
-import { ShoppingCart, Minus, Plus, Trash2, Package } from 'lucide-react-taro'
+import { ShoppingCart, Minus, Plus, Trash2, Package, Clock } from 'lucide-react-taro'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
+
+// 次日达分类列表
+const NEXT_DAY_CATEGORIES = ['水果', '早餐']
 
 interface CartItem {
   productId: string
@@ -16,6 +19,8 @@ interface CartItem {
   quantity: number
   selected: boolean
   stock?: number
+  category?: string
+  weight?: number
 }
 
 export default function Cart() {
@@ -315,9 +320,20 @@ export default function Cart() {
                         <View className="flex-1 flex flex-col justify-between">
                           <View>
                             <Text className="text-sm text-gray-900 line-clamp-2">{item.name}</Text>
-                            {item.stock && item.stock <= 10 && (
-                              <Text className="text-xs text-orange-500 mt-1">仅剩{item.stock}件</Text>
-                            )}
+                            <View className="flex items-center gap-2 mt-1 flex-wrap">
+                              {item.category && (
+                                <Badge variant="outline" className="text-xs">{item.category}</Badge>
+                              )}
+                              {item.category && NEXT_DAY_CATEGORIES.includes(item.category) && (
+                                <View className="flex items-center gap-1 px-1 py-0 bg-orange-50 rounded">
+                                  <Clock size={10} color="#f97316" />
+                                  <Text className="text-xs text-orange-600">次日达</Text>
+                                </View>
+                              )}
+                              {item.stock && item.stock <= 10 && (
+                                <Text className="text-xs text-orange-500">仅剩{item.stock}件</Text>
+                              )}
+                            </View>
                           </View>
                           <View className="flex items-center justify-between">
                             <Text className="text-lg font-bold text-red-600">¥{item.price}</Text>

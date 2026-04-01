@@ -38,6 +38,7 @@ export const products = pgTable(
 		stock: integer("stock").notNull().default(0),
 		images: jsonb("images").$type<string[]>().default(sql`'[]'::jsonb`),
 		category: varchar("category", { length: 100 }),
+		weight: numeric("weight", { precision: 10, scale: 2 }), // 商品重量（斤），用于快递运费计算
 		is_active: boolean("is_active").default(true).notNull(), // 上下架状态
 		created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 		updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow(),

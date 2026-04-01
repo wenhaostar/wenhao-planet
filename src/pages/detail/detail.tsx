@@ -1,12 +1,15 @@
 import { View, Text, Image } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useState, useEffect } from 'react'
-import { Minus, Plus, ShoppingCart, Heart, Share2, Package } from 'lucide-react-taro'
+import { Minus, Plus, ShoppingCart, Heart, Share2, Package, Clock } from 'lucide-react-taro'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Network } from '@/network'
+
+// 次日达分类列表
+const NEXT_DAY_CATEGORIES = ['水果', '早餐']
 
 interface Product {
   id: string
@@ -16,6 +19,7 @@ interface Product {
   stock: number
   images: string[]
   category?: string
+  weight?: number
 }
 
 export default function Detail() {
@@ -103,7 +107,10 @@ export default function Detail() {
         price: product.price,
         image: product.images?.[0] || '',
         quantity: quantity,
-        selected: true
+        selected: true,
+        stock: product.stock,
+        category: product.category,
+        weight: product.weight
       })
     }
 
@@ -120,7 +127,9 @@ export default function Detail() {
       price: product.price,
       image: product.images?.[0] || '',
       quantity: quantity,
-      selected: true
+      selected: true,
+      category: product.category,
+      weight: product.weight
     }]
 
     Taro.setStorageSync('checkoutItems', checkoutItems)
@@ -226,9 +235,17 @@ export default function Detail() {
               <Text className="block text-xl font-bold text-gray-900 mb-2">
                 {product.name}
               </Text>
-              {product.category && (
-                <Badge variant="outline" className="mb-2">{product.category}</Badge>
-              )}
+              <View className="flex items-center gap-2 flex-wrap">
+                {product.category && (
+                  <Badge variant="outline">{product.category}</Badge>
+                )}
+                {product.category && NEXT_DAY_CATEGORIES.includes(product.category) && (
+                  <View className="flex items-center gap-1 px-2 py-1 bg-orange-50 rounded">
+                    <Clock size={14} color="#f97316" />
+                    <Text className="text-sm text-orange-600">次日达</Text>
+                  </View>
+                )}
+              </View>
             </View>
             <View className="flex gap-2">
               <View
