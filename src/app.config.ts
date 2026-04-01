@@ -9,6 +9,8 @@ export default defineAppConfig({
     'pages/orders/orders',
     'pages/order-detail/order-detail',
     'pages/profile/profile',
+    'pages/login/login',
+    'pages/settings/settings',
     'pages/recharge/recharge',
     'pages/coupons/coupons',
     'pages/address/address',

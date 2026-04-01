@@ -1,0 +1,156 @@
+import { Injectable } from '@nestjs/common';
+import { getSupabaseClient } from '@/storage/database/supabase-client';
+
+@Injectable()
+export class UsersService {
+  // 通过手机号登录
+  async loginByPhone(phone: string, code: string) {
+    const client = getSupabaseClient();
+
+    // 验证验证码（实际项目中需要真实的验证码验证）
+    // 这里简化处理，假设验证码为 123456
+    if (code !== '123456') {
+      throw new Error('验证码错误');
+    }
+
+    // 查找或创建用户
+    let { data: user, error } = await client
+      .from('users')
+      .select('*')
+      .eq('phone', phone)
+      .maybeSingle();
+
+    if (!user) {
+      // 创建新用户
+      const result = await client
+        .from('users')
+        .insert({
+          phone,
+          is_logged_in: true,
+        })
+        .select()
+        .single();
+
+      if (result.error) {
+        throw new Error(`创建用户失败: ${result.error.message}`);
+      }
+      user = result.data;
+
+      // 发放新用户优惠券
+      await this.grantNewUserCoupon(user.id);
+    } else {
+      // 更新登录状态
+      await client
+        .from('users')
+        .update({ is_logged_in: true, updated_at: new Date().toISOString() })
+        .eq('id', user.id);
+    }
+
+    return user;
+  }
+
+  // 通过微信登录
+  async loginByWechat(code: string) {
+    const client = getSupabaseClient();
+
+    // 实际项目中需要通过 code 换取 openid
+    // 这里简化处理，生成一个模拟 openid
+    const openid = `wechat_${Date.now()}`;
+
+    // 查找或创建用户
+    let { data: user } = await client
+      .from('users')
+      .select('*')
+      .eq('openid', openid)
+      .maybeSingle();
+
+    if (!user) {
+      // 创建新用户
+      const result = await client
+        .from('users')
+        .insert({
+          openid,
+          is_logged_in: true,
+        })
+        .select()
+        .single();
+
+      if (result.error) {
+        throw new Error(`创建用户失败: ${result.error.message}`);
+      }
+      user = result.data;
+
+      // 发放新用户优惠券
+      await this.grantNewUserCoupon(user.id);
+    } else {
+      // 更新登录状态
+      await client
+        .from('users')
+        .update({ is_logged_in: true, updated_at: new Date().toISOString() })
+        .eq('id', user.id);
+    }
+
+    return user;
+  }
+
+  // 发放新用户优惠券
+  private async grantNewUserCoupon(userId: string) {
+    const client = getSupabaseClient();
+
+    await client.from('coupons').insert({
+      user_id: userId,
+      amount: '3',
+      type: 'no_threshold',
+      min_amount: '0',
+      status: 'available',
+      source: 'new_user',
+      expired_at: new Date(Date.now() + 365 * 24 * 3600 * 1000).toISOString(),
+    });
+  }
+
+  // 获取用户信息
+  async getUser(userId: string) {
+    const client = getSupabaseClient();
+
+    const { data, error } = await client
+      .from('users')
+      .select('*')
+      .eq('id', userId)
+      .single();
+
+    if (error) {
+      throw new Error(`获取用户信息失败: ${error.message}`);
+    }
+
+    return data;
+  }
+
+  // 更新用户信息
+  async updateUser(userId: string, data: { nickname?: string; avatar?: string }) {
+    const client = getSupabaseClient();
+
+    const { data: user, error } = await client
+      .from('users')
+      .update({
+        ...data,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', userId)
+      .select()
+      .single();
+
+    if (error) {
+      throw new Error(`更新用户信息失败: ${error.message}`);
+    }
+
+    return user;
+  }
+
+  // 发送验证码（模拟）
+  async sendSmsCode(phone: string) {
+    // 实际项目中需要调用短信服务
+    // 这里只做记录，验证码固定为 123456
+    console.log(`发送验证码到手机 ${phone}: 123456`);
+    return { success: true, message: '验证码已发送' };
+  }
+}

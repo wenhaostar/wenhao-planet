@@ -1,11 +1,9 @@
 import { View, Text, Image } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useState, useEffect } from 'react'
-import { User, MapPin, ClipboardList, ChevronRight, Camera, Wallet, Ticket } from 'lucide-react-taro'
+import { User, ChevronRight, Wallet, Ticket, Settings } from 'lucide-react-taro'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Dialog, DialogContent, DialogHeader, DialogFooter } from '@/components/ui/dialog'
 import { Network } from '@/network'
 
 interface UserInfo {
@@ -29,6 +27,7 @@ export default function Profile() {
     nickname: '用户',
     avatar: ''
   })
+  const [isLoggedIn, setIsLoggedIn] = useState(false)
   const [orderStats, setOrderStats] = useState<OrderStats>({
     pending: 0,
     paid: 0,
@@ -36,60 +35,42 @@ export default function Profile() {
   })
   const [balance, setBalance] = useState<Balance | null>(null)
   const [couponCount, setCouponCount] = useState(0)
-  const [editDialogOpen, setEditDialogOpen] = useState(false)
-  const [editForm, setEditForm] = useState({
-    nickname: '',
-    avatar: ''
-  })
-  const [uploading, setUploading] = useState(false)
 
   useEffect(() => {
-    initUser()
+    loadUserInfo()
     loadOrderStats()
     loadBalance()
     loadCouponCount()
   }, [])
 
-  const initUser = async () => {
-    let userId = Taro.getStorageSync('userId')
-    
-    if (!userId) {
-      // 新用户注册
-      userId = `user_${Date.now()}`
-      Taro.setStorageSync('userId', userId)
+  // 页面显示时重新加载
+  Taro.useDidShow(() => {
+    loadUserInfo()
+    loadBalance()
+    loadCouponCount()
+  })
+
+  const loadUserInfo = () => {
+    const loggedIn = Taro.getStorageSync('isLoggedIn')
+    setIsLoggedIn(loggedIn)
+
+    const savedUserInfo = Taro.getStorageSync('userInfo')
+    if (savedUserInfo) {
+      setUserInfo(savedUserInfo)
+    } else {
+      // 游客模式
+      let userId = Taro.getStorageSync('userId')
+      if (!userId) {
+        userId = `guest_${Date.now()}`
+        Taro.setStorageSync('userId', userId)
+      }
       
       const defaultInfo = {
-        nickname: '新用户',
+        nickname: '游客',
         avatar: ''
       }
       Taro.setStorageSync('userInfo', defaultInfo)
       setUserInfo(defaultInfo)
-      setEditForm(defaultInfo)
-      
-      // 发放新用户优惠券
-      await grantNewUserCoupon(userId)
-    } else {
-      const savedUserInfo = Taro.getStorageSync('userInfo')
-      if (savedUserInfo) {
-        setUserInfo(savedUserInfo)
-        setEditForm({
-          nickname: savedUserInfo.nickname,
-          avatar: savedUserInfo.avatar || ''
-        })
-      }
-    }
-  }
-
-  const grantNewUserCoupon = async (userId: string) => {
-    try {
-      await Network.request({
-        url: '/api/coupons/new-user',
-        method: 'POST',
-        data: { user_id: userId }
-      })
-      console.log('新用户优惠券发放成功')
-    } catch (error) {
-      console.error('发放新用户优惠券失败:', error)
     }
   }
 
@@ -118,13 +99,15 @@ export default function Profile() {
 
   const loadBalance = async () => {
     try {
-      const userId = Taro.getStorageSync('userId') || 'anonymous'
+      const userId = Taro.getStorageSync('userId')
+      if (!userId) return
+      
       const res = await Network.request({
         url: '/api/balance',
         method: 'GET',
         data: { user_id: userId }
       })
-      console.log('余额响应:', res.data)
+      
       if (res.data?.data) {
         setBalance(res.data.data)
       }
@@ -135,75 +118,21 @@ export default function Profile() {
 
   const loadCouponCount = async () => {
     try {
-      const userId = Taro.getStorageSync('userId') || 'anonymous'
+      const userId = Taro.getStorageSync('userId')
+      if (!userId) return
+      
       const res = await Network.request({
         url: '/api/coupons',
         method: 'GET',
         data: { user_id: userId }
       })
-      console.log('优惠券响应:', res.data)
+      
       if (res.data?.data) {
         setCouponCount(res.data.data.length)
       }
     } catch (error) {
       console.error('加载优惠券失败:', error)
     }
-  }
-
-  const openEditDialog = () => {
-    setEditForm({
-      nickname: userInfo.nickname,
-      avatar: userInfo.avatar || ''
-    })
-    setEditDialogOpen(true)
-  }
-
-  const chooseAvatar = async () => {
-    try {
-      const result = await Taro.chooseImage({
-        count: 1,
-        sizeType: ['compressed'],
-        sourceType: ['album', 'camera']
-      })
-
-      const tempFilePath = result.tempFilePaths[0]
-      setUploading(true)
-
-      const uploadRes = await Network.uploadFile({
-        url: '/api/upload/image',
-        filePath: tempFilePath,
-        name: 'file'
-      })
-
-      const data = typeof uploadRes.data === 'string' ? JSON.parse(uploadRes.data) : uploadRes.data
-      if (data.code === 200 && data.data?.url) {
-        setEditForm({ ...editForm, avatar: data.data.url })
-        Taro.showToast({ title: '上传成功', icon: 'success' })
-      }
-    } catch (error: any) {
-      console.error('上传头像失败:', error)
-      Taro.showToast({ title: '上传失败', icon: 'none' })
-    } finally {
-      setUploading(false)
-    }
-  }
-
-  const saveUserInfo = () => {
-    if (!editForm.nickname.trim()) {
-      Taro.showToast({ title: '请输入昵称', icon: 'none' })
-      return
-    }
-
-    const newUserInfo = {
-      ...userInfo,
-      nickname: editForm.nickname.trim(),
-      avatar: editForm.avatar
-    }
-
-    Taro.setStorageSync('userInfo', newUserInfo)
-    setUserInfo(newUserInfo)
-    setEditDialogOpen(false)
-    Taro.showToast({ title: '保存成功', icon: 'success' })
   }
 
   const goToOrders = (status?: string) => {
@@ -216,26 +145,50 @@ export default function Profile() {
     }
   }
 
-  const goToAddress = () => {
-    Taro.navigateTo({
-      url: '/pages/address/address'
-    })
-  }
-
   const goToRecharge = () => {
-    Taro.navigateTo({
-      url: '/pages/recharge/recharge'
-    })
+    if (!isLoggedIn) {
+      Taro.showModal({
+        title: '提示',
+        content: '请先登录后再充值',
+        success: (res) => {
+          if (res.confirm) {
+            Taro.navigateTo({ url: '/pages/login/login' })
+          }
+        }
+      })
+      return
+    }
+    Taro.navigateTo({ url: '/pages/recharge/recharge' })
   }
 
   const goToCoupons = () => {
-    Taro.navigateTo({
-      url: '/pages/coupons/coupons'
-    })
+    Taro.navigateTo({ url: '/pages/coupons/coupons' })
+  }
+
+  const goToLogin = () => {
+    Taro.navigateTo({ url: '/pages/login/login' })
+  }
+
+  const goToSettings = () => {
+    Taro.navigateTo({ url: '/pages/settings/settings' })
   }
 
   return (
     <View className="min-h-screen bg-gray-50">
+      {/* 顶部设置按钮 */}
+      <View
+        style={{
+          position: 'fixed',
+          top: 0,
+          right: 0,
+          zIndex: 100,
+          padding: '12px 16px',
+        }}
+        onClick={goToSettings}
+      >
+        <Settings size={24} color="#6b7280" />
+      </View>
+
       {/* 用户信息卡片 */}
       <Card className="mx-4 mt-4">
         <CardContent className="p-4">
@@ -256,12 +209,14 @@ export default function Profile() {
             <View className="flex-1">
               <Text className="text-lg font-semibold">{userInfo.nickname}</Text>
               <Text className="text-sm text-gray-500 mt-1">
-                ID: {Taro.getStorageSync('userId')?.slice(-8) || '未登录'}
+                {isLoggedIn ? '已登录' : '游客模式'}
               </Text>
             </View>
-            <Button variant="outline" size="sm" onClick={openEditDialog}>
-              编辑
-            </Button>
+            {!isLoggedIn && (
+              <View onClick={goToLogin}>
+                <Text className="text-sm text-red-600">去登录</Text>
+              </View>
+            )}
           </View>
         </CardContent>
       </Card>
@@ -311,7 +266,9 @@ export default function Profile() {
               onClick={() => goToOrders('pending')}
             >
               <View className="relative">
-                <ClipboardList size={24} color="#f59e0b" />
+                <View className="w-6 h-6 rounded-full bg-orange-100 flex items-center justify-center">
+                  <Text className="text-orange-500 text-xs">待</Text>
+                </View>
                 {orderStats.pending > 0 && (
                   <View className="absolute -top-1 -right-1 bg-red-600 rounded-full w-4 h-4 flex items-center justify-center">
                     <Text className="text-xs text-white">{orderStats.pending}</Text>
@@ -325,13 +282,8 @@ export default function Profile() {
               className="flex flex-col items-center"
               onClick={() => goToOrders('paid')}
             >
-              <View className="relative">
-                <ClipboardList size={24} color="#3b82f6" />
-                {orderStats.paid > 0 && (
-                  <View className="absolute -top-1 -right-1 bg-red-600 rounded-full w-4 h-4 flex items-center justify-center">
-                    <Text className="text-xs text-white">{orderStats.paid}</Text>
-                  </View>
-                )}
+              <View className="w-6 h-6 rounded-full bg-blue-100 flex items-center justify-center">
+                <Text className="text-blue-500 text-xs">已</Text>
               </View>
               <Text className="text-xs text-gray-600 mt-1">已支付</Text>
             </View>
@@ -340,7 +292,9 @@ export default function Profile() {
               className="flex flex-col items-center"
               onClick={() => goToOrders('completed')}
             >
-              <ClipboardList size={24} color="#22c55e" />
+              <View className="w-6 h-6 rounded-full bg-green-100 flex items-center justify-center">
+                <Text className="text-green-500 text-xs">完</Text>
+              </View>
               <Text className="text-xs text-gray-600 mt-1">已完成</Text>
             </View>
           </View>
@@ -362,7 +316,7 @@ export default function Profile() {
           </View>
 
           <View
-            className="flex items-center justify-between p-4 border-b border-gray-100"
+            className="flex items-center justify-between p-4"
             onClick={goToCoupons}
           >
             <View className="flex items-center gap-3">
@@ -371,89 +325,25 @@ export default function Profile() {
             </View>
             <ChevronRight size={20} color="#9ca3af" />
           </View>
-          
-          <View
-            className="flex items-center justify-between p-4 border-b border-gray-100"
-            onClick={goToAddress}
-          >
-            <View className="flex items-center gap-3">
-              <MapPin size={20} color="#dc2626" />
-              <Text>收货地址</Text>
-            </View>
-            <ChevronRight size={20} color="#9ca3af" />
-          </View>
-          
-          <View
-            className="flex items-center justify-between p-4"
-            onClick={() => goToOrders()}
-          >
-            <View className="flex items-center gap-3">
-              <ClipboardList size={20} color="#dc2626" />
-              <Text>历史订单</Text>
-            </View>
-            <ChevronRight size={20} color="#9ca3af" />
-          </View>
         </CardContent>
       </Card>
 
-      {/* 编辑个人信息弹窗 */}
-      <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <Text className="text-lg font-bold">编辑个人信息</Text>
-          </DialogHeader>
-
-          <View className="space-y-4 py-4">
-            {/* 头像 */}
-            <View className="flex flex-col items-center">
-              <View 
-                className="relative"
-                onClick={chooseAvatar}
-              >
-                {editForm.avatar ? (
-                  <Image
-                    src={editForm.avatar}
-                    className="w-20 h-20 rounded-full"
-                    mode="aspectFill"
-                  />
-                ) : (
-                  <View className="w-20 h-20 rounded-full bg-gray-200 flex items-center justify-center">
-                    <User size={40} color="#9ca3af" />
-                  </View>
-                )}
-                <View className="absolute bottom-0 right-0 bg-red-600 rounded-full p-1">
-                  <Camera size={16} color="#fff" />
-                </View>
+      {/* 登录提示 */}
+      {!isLoggedIn && (
+        <Card className="mx-4 mt-4 border-2 border-red-200">
+          <CardContent className="p-4">
+            <View className="flex items-center justify-between">
+              <View>
+                <Text className="font-semibold">登录领取优惠券</Text>
+                <Text className="text-sm text-gray-500 mt-1">新用户登录即送3元无门槛优惠券</Text>
               </View>
-              <Text className="text-sm text-gray-500 mt-2">
-                {uploading ? '上传中...' : '点击更换头像'}
-              </Text>
+              <Button size="sm" onClick={goToLogin}>
+                立即登录
+              </Button>
             </View>
-
-            {/* 昵称 */}
-            <View>
-              <Text className="block text-sm font-semibold mb-2">昵称</Text>
-              <View className="bg-gray-50 rounded-lg px-4 py-3">
-                <Input
-                  className="bg-transparent w-full"
-                  placeholder="请输入昵称"
-                  value={editForm.nickname}
-                  onInput={(e) => setEditForm({ ...editForm, nickname: e.detail.value })}
-                />
-              </View>
-            </View>
-          </View>
-
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setEditDialogOpen(false)}>
-              取消
-            </Button>
-            <Button onClick={saveUserInfo}>
-              保存
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </CardContent>
+        </Card>
+      )}
     </View>
   )
 }

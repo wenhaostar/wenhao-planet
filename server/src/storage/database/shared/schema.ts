@@ -8,6 +8,25 @@ export const healthCheck = pgTable("health_check", {
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow(),
 });
 
+// 用户表
+export const users = pgTable(
+	"users",
+	{
+		id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+		phone: varchar("phone", { length: 20 }),
+		openid: varchar("openid", { length: 100 }),
+		nickname: varchar("nickname", { length: 100 }),
+		avatar: text("avatar"),
+		is_logged_in: boolean("is_logged_in").default(false).notNull(),
+		created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+		updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow(),
+	},
+	(table) => [
+		index("users_phone_idx").on(table.phone),
+		index("users_openid_idx").on(table.openid),
+	]
+);
+
 // 商品表
 export const products = pgTable(
 	"products",
@@ -165,6 +184,8 @@ export const coupons = pgTable(
 );
 
 // 类型导出
+export type User = typeof users.$inferSelect;
+export type InsertUser = typeof users.$inferInsert;
 export type Product = typeof products.$inferSelect;
 export type InsertProduct = typeof products.$inferInsert;
 export type Merchant = typeof merchants.$inferSelect;
