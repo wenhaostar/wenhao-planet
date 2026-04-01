@@ -1,7 +1,7 @@
 import { View, Text, Image } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useState, useEffect } from 'react'
-import { User, ChevronRight, Wallet, Ticket, Settings, Bell, ShoppingBag, MapPin, Heart, Headphones, LogOut } from 'lucide-react-taro'
+import { User, ChevronRight, Wallet, Ticket, Settings, Bell, ShoppingBag, MapPin, Heart, Headphones, LogOut, Star, Crown } from 'lucide-react-taro'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -25,6 +25,13 @@ interface Balance {
   balance: string
 }
 
+interface PointsData {
+  points: number
+  total_points: number
+  member_level: number
+  consecutive_days: number
+}
+
 export default function Profile() {
   const [userInfo, setUserInfo] = useState<UserInfo>({
     nickname: '用户',
@@ -41,6 +48,7 @@ export default function Profile() {
   const [balance, setBalance] = useState<Balance | null>(null)
   const [couponCount, setCouponCount] = useState(0)
   const [unreadCount, setUnreadCount] = useState(0)
+  const [pointsData, setPointsData] = useState<PointsData | null>(null)
 
   useEffect(() => {
     loadData()
@@ -58,7 +66,8 @@ export default function Profile() {
       loadOrderStats(),
       loadBalance(),
       loadCouponCount(),
-      loadUnreadCount()
+      loadUnreadCount(),
+      loadPointsData()
     ])
     setLoading(false)
   }
@@ -168,6 +177,25 @@ export default function Profile() {
     }
   }
 
+  const loadPointsData = async () => {
+    try {
+      const userId = Taro.getStorageSync('userId')
+      if (!userId) return
+      
+      const res = await Network.request({
+        url: '/api/points',
+        method: 'GET',
+        data: { user_id: userId }
+      })
+      
+      if (res.data?.data) {
+        setPointsData(res.data.data)
+      }
+    } catch (error) {
+      console.error('加载积分数据失败:', error)
+    }
+  }
+
   const goToOrders = (status?: string) => {
     if (status) {
       Taro.navigateTo({
@@ -212,6 +240,14 @@ export default function Profile() {
 
   const goToAddress = () => {
     Taro.navigateTo({ url: '/pages/address/address' })
+  }
+
+  const goToPoints = () => {
+    Taro.navigateTo({ url: '/pages/points/points' })
+  }
+
+  const goToFavorites = () => {
+    Taro.navigateTo({ url: '/pages/favorites/favorites' })
   }
 
   const handleLogout = () => {
@@ -369,6 +405,16 @@ export default function Profile() {
             
             <View className="w-px bg-gray-200" />
             
+            <View className="flex flex-col items-center" onClick={goToPoints}>
+              <View className="w-10 h-10 rounded-full bg-amber-100 flex items-center justify-center mb-1">
+                <Star size={20} color="#f59e0b" />
+              </View>
+              <Text className="text-xl font-bold">{pointsData?.points || 0}</Text>
+              <Text className="text-xs text-gray-500">积分</Text>
+            </View>
+            
+            <View className="w-px bg-gray-200" />
+            
             <View className="flex flex-col items-center" onClick={goToCoupons}>
               <View className="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center mb-1 relative">
                 <Ticket size={20} color="#dc2626" />
@@ -384,6 +430,50 @@ export default function Profile() {
           </View>
         </CardContent>
       </Card>
+
+      {/* 会员等级卡片 */}
+      {pointsData && (
+        <Card className="mx-4 mt-4 bg-gradient-to-r from-red-500 to-red-600" onClick={goToPoints}>
+          <CardContent className="p-4">
+            <View className="flex items-center justify-between">
+              <View className="flex items-center gap-3">
+                <View className="w-12 h-12 rounded-full bg-white bg-opacity-20 flex items-center justify-center">
+                  <Crown size={24} color="#fff" />
+                </View>
+                <View>
+                  <View className="flex items-center gap-2">
+                    <Text className="text-lg font-bold text-white">
+                      {['普通会员', '铜牌会员', '银牌会员', '金牌会员', '钻石会员'][pointsData.member_level]}
+                    </Text>
+                  </View>
+                  <Text className="text-sm text-white text-opacity-80">
+                    享受{[9.8, 9.5, 9.2, 9.0, 8.8][pointsData.member_level]}折优惠
+                  </Text>
+                </View>
+              </View>
+              <ChevronRight size={20} color="#fff" />
+            </View>
+            <View className="mt-3">
+              <View className="flex items-center justify-between mb-1">
+                <Text className="text-xs text-white text-opacity-80">累计积分 {pointsData.total_points}</Text>
+                <Text className="text-xs text-white text-opacity-80">
+                  {pointsData.member_level < 4 && `升级还需 ${[1000, 5000, 20000, 50000][pointsData.member_level] - pointsData.total_points} 积分`}
+                </Text>
+              </View>
+              {pointsData.member_level < 4 && (
+                <View className="h-2 bg-white bg-opacity-20 rounded-full overflow-hidden">
+                  <View 
+                    className="h-full bg-white rounded-full" 
+                    style={{ 
+                      width: `${Math.min(100, (pointsData.total_points / [1000, 5000, 20000, 50000][pointsData.member_level]) * 100)}%` 
+                    }}
+                  />
+                </View>
+              )}
+            </View>
+          </CardContent>
+        </Card>
+      )}
 
       {/* 订单统计 */}
       <Card className="mx-4 mt-4">
@@ -472,7 +562,7 @@ export default function Profile() {
 
           <View
             className="flex items-center justify-between p-4 border-b border-gray-100"
-            onClick={() => Taro.showToast({ title: '功能开发中', icon: 'none' })}
+            onClick={goToFavorites}
           >
             <View className="flex items-center gap-3">
               <View className="w-8 h-8 rounded-lg bg-red-100 flex items-center justify-center">

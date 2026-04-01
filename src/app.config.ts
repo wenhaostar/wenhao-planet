@@ -19,9 +19,12 @@ export default defineAppConfig({
     'pages/takeout/takeout',
     'pages/customer-service/customer-service',
     'pages/customer-chat/customer-chat',
+    'pages/points/points',
+    'pages/favorites/favorites',
     'pages/merchant/login/login',
     'pages/merchant/orders/orders',
     'pages/merchant/manage/manage',
+    'pages/merchant/dashboard/dashboard',
   ],
   window: {
     backgroundTextStyle: 'light',

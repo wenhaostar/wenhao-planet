@@ -1,7 +1,7 @@
 import { View, Text, Image } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useState, useEffect } from 'react'
-import { Minus, Plus, ShoppingCart, Heart, Share2, Package, Clock } from 'lucide-react-taro'
+import { Minus, Plus, ShoppingCart, Heart, Share2, Package, Clock, Star, MessageCircle } from 'lucide-react-taro'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -28,17 +28,52 @@ export default function Detail() {
   const [loading, setLoading] = useState(true)
   const [currentImageIndex, setCurrentImageIndex] = useState(0)
   const [isFavorite, setIsFavorite] = useState(false)
-  const [favorites, setFavorites] = useState<string[]>([])
+  const [reviews, setReviews] = useState<any[]>([])
+  const [reviewsStats, setReviewsStats] = useState({ avgRating: 0, total: 0 })
 
   useEffect(() => {
     const params = Taro.getCurrentInstance().router?.params
     if (params?.id) {
       loadProduct(params.id)
+      checkFavorite(params.id)
+      loadReviews(params.id)
     }
-    // 加载收藏列表
-    const savedFavorites = Taro.getStorageSync('favorites') || []
-    setFavorites(savedFavorites)
   }, [])
+
+  const checkFavorite = async (productId: string) => {
+    const userId = Taro.getStorageSync('userId')
+    if (!userId) return
+    
+    try {
+      const res = await Network.request({
+        url: '/api/favorites/check',
+        data: { user_id: userId, product_id: productId }
+      })
+      if (res.data?.data) {
+        setIsFavorite(res.data.data.isFavorite)
+      }
+    } catch (error) {
+      console.error('检查收藏状态失败:', error)
+    }
+  }
+
+  const loadReviews = async (productId: string) => {
+    try {
+      const res = await Network.request({
+        url: '/api/reviews',
+        data: { product_id: productId, limit: 5 }
+      })
+      if (res.data?.data) {
+        setReviews(res.data.data.reviews || [])
+        setReviewsStats({
+          avgRating: res.data.data.avgRating || 0,
+          total: res.data.data.total || 0
+        })
+      }
+    } catch (error) {
+      console.error('加载评价失败:', error)
+    }
+  }
 
   const loadProduct = async (productId: string) => {
     try {
@@ -50,8 +85,6 @@ export default function Detail() {
       console.log('商品详情响应:', res.data)
       if (res.data?.data) {
         setProduct(res.data.data)
-        // 检查是否已收藏
-        setIsFavorite(favorites.includes(res.data.data.id))
       }
     } catch (error) {
       console.error('加载商品详情失败:', error)
@@ -68,21 +101,36 @@ export default function Detail() {
     }
   }
 
-  const toggleFavorite = () => {
+  const toggleFavorite = async () => {
     if (!product) return
     
-    let newFavorites = [...favorites]
-    if (isFavorite) {
-      newFavorites = newFavorites.filter(id => id !== product.id)
-      Taro.showToast({ title: '已取消收藏', icon: 'success' })
-    } else {
-      newFavorites.push(product.id)
-      Taro.showToast({ title: '已收藏', icon: 'success' })
+    const userId = Taro.getStorageSync('userId')
+    if (!userId) {
+      Taro.showToast({ title: '请先登录', icon: 'none' })
+      return
     }
     
-    setFavorites(newFavorites)
-    setIsFavorite(!isFavorite)
-    Taro.setStorageSync('favorites', newFavorites)
+    try {
+      if (isFavorite) {
+        await Network.request({
+          url: '/api/favorites',
+          method: 'DELETE',
+          data: { user_id: userId, product_id: product.id }
+        })
+        Taro.showToast({ title: '已取消收藏', icon: 'success' })
+      } else {
+        await Network.request({
+          url: '/api/favorites',
+          method: 'POST',
+          data: { user_id: userId, product_id: product.id }
+        })
+        Taro.showToast({ title: '已收藏', icon: 'success' })
+      }
+      setIsFavorite(!isFavorite)
+    } catch (error) {
+      console.error('收藏操作失败:', error)
+      Taro.showToast({ title: '操作失败', icon: 'none' })
+    }
   }
 
   const shareProduct = () => {
@@ -316,6 +364,68 @@ export default function Detail() {
               <Text className="text-sm">近期上架</Text>
             </View>
           </View>
+        </CardContent>
+      </Card>
+
+      {/* 商品评价 */}
+      <Card className="mt-2">
+        <CardContent className="p-4">
+          <View className="flex items-center justify-between mb-4">
+            <View className="flex items-center gap-2">
+              <MessageCircle size={18} color="#dc2626" />
+              <Text className="font-semibold">商品评价</Text>
+              <View className="flex items-center gap-1 ml-2">
+                <Star size={14} color="#f59e0b" filled />
+                <Text className="text-sm text-amber-500">{reviewsStats.avgRating.toFixed(1)}</Text>
+                <Text className="text-xs text-gray-400">({reviewsStats.total}条)</Text>
+              </View>
+            </View>
+            {reviewsStats.total > 0 && (
+              <Text 
+                className="text-xs text-red-600"
+                onClick={() => Taro.navigateTo({ url: `/pages/product-reviews/product-reviews?id=${product.id}` })}
+              >
+                查看全部
+              </Text>
+            )}
+          </View>
+
+          {reviews.length > 0 ? (
+            <View className="space-y-4">
+              {reviews.slice(0, 3).map((review: any) => (
+                <View key={review.id} className="pb-4 border-b border-gray-100 last:border-0 last:pb-0">
+                  <View className="flex items-center gap-2 mb-2">
+                    <View className="flex items-center">
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <Star 
+                          key={star} 
+                          size={12} 
+                          color="#f59e0b" 
+                          filled={star <= review.rating}
+                        />
+                      ))}
+                    </View>
+                    <Text className="text-xs text-gray-500">
+                      {new Date(review.created_at).toLocaleDateString()}
+                    </Text>
+                  </View>
+                  {review.content && (
+                    <Text className="text-sm text-gray-700 leading-relaxed">{review.content}</Text>
+                  )}
+                  {review.merchant_reply && (
+                    <View className="mt-2 bg-gray-50 rounded-lg p-2">
+                      <Text className="text-xs text-gray-500">商家回复：</Text>
+                      <Text className="text-xs text-gray-600">{review.merchant_reply}</Text>
+                    </View>
+                  )}
+                </View>
+              ))}
+            </View>
+          ) : (
+            <View className="text-center py-6">
+              <Text className="text-gray-400 text-sm">暂无评价</Text>
+            </View>
+          )}
         </CardContent>
       </Card>
 

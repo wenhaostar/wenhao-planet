@@ -1,7 +1,7 @@
 import { View, Text, Image } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useState, useEffect } from 'react'
-import { Search, Package, X, RefreshCw, ShoppingCart, TrendingUp, Clock } from 'lucide-react-taro'
+import { Search, Package, X, RefreshCw, ShoppingCart, TrendingUp, Clock, ChevronRight } from 'lucide-react-taro'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -43,12 +43,17 @@ export default function Index() {
   const [isSearching, setIsSearching] = useState(false)
   const [selectedCategory, setSelectedCategory] = useState<string>('')
   const [sortBy, setSortBy] = useState<'default' | 'price_asc' | 'price_desc' | 'newest'>('default')
+  const [banners, setBanners] = useState<any[]>([])
+  const [currentBanner, setCurrentBanner] = useState(0)
+  const [hotProducts, setHotProducts] = useState<Product[]>([])
   
   // 下拉刷新
   const [refreshing, setRefreshing] = useState(false)
 
   useEffect(() => {
     loadProducts()
+    loadBanners()
+    loadHotProducts()
   }, [])
 
   // 加载商品列表
@@ -71,6 +76,46 @@ export default function Index() {
       setLoading(false)
     }
   }
+
+  // 加载轮播图
+  const loadBanners = async () => {
+    try {
+      const res = await Network.request({
+        url: '/api/banners',
+        method: 'GET'
+      })
+      if (res.data?.data) {
+        setBanners(res.data.data)
+      }
+    } catch (error) {
+      console.error('加载轮播图失败:', error)
+    }
+  }
+
+  // 加载热门商品
+  const loadHotProducts = async () => {
+    try {
+      const res = await Network.request({
+        url: '/api/products',
+        method: 'GET',
+        data: { sort: 'sales', limit: 6 }
+      })
+      if (res.data?.data) {
+        setHotProducts(res.data.data.slice(0, 6))
+      }
+    } catch (error) {
+      console.error('加载热门商品失败:', error)
+    }
+  }
+
+  // 轮播图自动切换
+  useEffect(() => {
+    if (banners.length <= 1) return
+    const timer = setInterval(() => {
+      setCurrentBanner((prev) => (prev + 1) % banners.length)
+    }, 3000)
+    return () => clearInterval(timer)
+  }, [banners.length])
 
   // 搜索商品
   const handleSearch = async () => {
@@ -332,6 +377,83 @@ export default function Index() {
           ))}
         </View>
       </View>
+
+      {/* 轮播图 */}
+      {!isSearching && !selectedCategory && banners.length > 0 && (
+        <View className="relative bg-white">
+          <View className="relative h-40 overflow-hidden">
+            {banners.map((banner, index) => (
+              <View
+                key={banner.id}
+                className="absolute inset-0 transition-opacity duration-300"
+                style={{ opacity: index === currentBanner ? 1 : 0 }}
+                onClick={() => {
+                  if (banner.link_url) {
+                    Taro.navigateTo({ url: banner.link_url })
+                  }
+                }}
+              >
+                <Image
+                  src={banner.image_url}
+                  className="w-full h-full"
+                  mode="aspectFill"
+                />
+              </View>
+            ))}
+          </View>
+          {banners.length > 1 && (
+            <View className="absolute bottom-2 left-0 right-0 flex justify-center gap-1">
+              {banners.map((_, index) => (
+                <View
+                  key={index}
+                  className={`w-2 h-2 rounded-full ${index === currentBanner ? 'bg-red-600' : 'bg-white bg-opacity-60'}`}
+                />
+              ))}
+            </View>
+          )}
+        </View>
+      )}
+
+      {/* 热门推荐 */}
+      {!isSearching && !selectedCategory && hotProducts.length > 0 && (
+        <View className="bg-white mb-2">
+          <View className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
+            <View className="flex items-center gap-2">
+              <TrendingUp size={18} color="#dc2626" />
+              <Text className="font-semibold">热门推荐</Text>
+            </View>
+            <View className="flex items-center" onClick={() => handleSortChange('default')}>
+              <Text className="text-sm text-gray-500">查看更多</Text>
+              <ChevronRight size={16} color="#9ca3af" />
+            </View>
+          </View>
+          <View className="flex overflow-x-auto px-4 py-3" style={{ whiteSpace: 'nowrap' }}>
+            {hotProducts.map((product) => (
+              <View
+                key={product.id}
+                className="inline-block w-28 mr-3"
+                onClick={() => goToDetail(product.id)}
+              >
+                <View className="w-28 h-28 bg-gray-100 rounded-lg overflow-hidden">
+                  {product.images?.[0] ? (
+                    <Image
+                      src={product.images[0]}
+                      className="w-full h-full"
+                      mode="aspectFill"
+                    />
+                  ) : (
+                    <View className="w-full h-full flex items-center justify-center">
+                      <Package size={32} color="#d1d5db" />
+                    </View>
+                  )}
+                </View>
+                <Text className="block text-sm mt-2 line-clamp-1">{product.name}</Text>
+                <Text className="block text-sm font-bold text-red-600 mt-1">¥{product.price}</Text>
+              </View>
+            ))}
+          </View>
+        </View>
+      )}
 
       {/* 排序栏 */}
       <View className="bg-white px-4 py-2 flex items-center justify-between border-b border-gray-100">

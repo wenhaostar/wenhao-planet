@@ -12,6 +12,11 @@ import { CouponModule } from './coupon/coupon.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { ServiceOrdersModule } from './service-orders/service-orders.module';
 import { CustomerMessagesModule } from './customer-messages/customer-messages.module';
+import { PointsModule } from './points/points.module';
+import { FavoritesModule } from './favorites/favorites.module';
+import { BannersModule } from './banners/banners.module';
+import { ReviewsModule } from './reviews/reviews.module';
+import { DashboardModule } from './dashboard/dashboard.module';
 
 @Module({
   imports: [
@@ -26,6 +31,11 @@ import { CustomerMessagesModule } from './customer-messages/customer-messages.mo
     NotificationsModule,
     ServiceOrdersModule,
     CustomerMessagesModule,
+    PointsModule,
+    FavoritesModule,
+    BannersModule,
+    ReviewsModule,
+    DashboardModule,
   ],
   controllers: [AppController],
   providers: [AppService],

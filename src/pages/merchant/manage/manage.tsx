@@ -1,7 +1,7 @@
 import { View, Text, Image } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useState, useEffect } from 'react'
-import { Package, DollarSign, Users, LogOut, Plus, ToggleLeft, ToggleRight, Trash2, Eye } from 'lucide-react-taro'
+import { Package, DollarSign, Users, LogOut, Plus, ToggleLeft, ToggleRight, Trash2, Eye, ChartBarBig } from 'lucide-react-taro'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -221,6 +221,10 @@ export default function MerchantManage() {
     Taro.navigateTo({ url: '/pages/merchant/orders/orders' })
   }
 
+  const goToDashboard = () => {
+    Taro.navigateTo({ url: '/pages/merchant/dashboard/dashboard' })
+  }
+
   if (!merchantInfo) return null
 
   return (
@@ -236,21 +240,24 @@ export default function MerchantManage() {
               </Text>
             </View>
             <View className="flex items-center gap-2">
+              <Button size="sm" variant="outline" onClick={goToDashboard}>
+                <ChartBarBig size={16} color="#dc2626" className="mr-1" />
+                看板
+              </Button>
               <Button size="sm" variant="outline" onClick={goToOrders}>
                 <Eye size={16} color="#dc2626" className="mr-1" />
-                订单管理
+                订单
               </Button>
               <Button size="sm" variant="outline" onClick={handleLogout}>
-                <LogOut size={16} color="#dc2626" className="mr-1" />
-                退出
+                <LogOut size={16} color="#dc2626" />
               </Button>
             </View>
           </View>
         </CardContent>
       </Card>
 
-      {/* 今日收款卡片 */}
-      <Card className="mx-4 mt-4">
+      {/* 今日收款卡片 - 可点击进入看板 */}
+      <Card className="mx-4 mt-4" onClick={goToDashboard}>
         <CardContent className="p-4">
           <View className="flex items-center justify-between">
             <View className="flex items-center gap-2">

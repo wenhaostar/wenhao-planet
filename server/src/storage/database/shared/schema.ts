@@ -255,6 +255,100 @@ export const customerMessages = pgTable(
 	]
 );
 
+// 用户积分表
+export const userPoints = pgTable(
+	"user_points",
+	{
+		id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+		user_id: varchar("user_id", { length: 100 }).notNull().unique(),
+		points: integer("points").notNull().default(0),
+		total_points: integer("total_points").notNull().default(0), // 累计获得积分
+		level: integer("level").notNull().default(1), // 会员等级 1-5
+		check_in_days: integer("check_in_days").notNull().default(0), // 连续签到天数
+		last_check_in: timestamp("last_check_in", { withTimezone: true }),
+		created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+		updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow(),
+	},
+	(table) => [
+		index("user_points_user_id_idx").on(table.user_id),
+	]
+);
+
+// 积分记录表
+export const pointRecords = pgTable(
+	"point_records",
+	{
+		id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+		user_id: varchar("user_id", { length: 100 }).notNull(),
+		type: varchar("type", { length: 20 }).notNull(), // check_in, purchase, exchange, invite
+		points: integer("points").notNull(), // 正数获得，负数消耗
+		description: varchar("description", { length: 255 }),
+		related_id: varchar("related_id", { length: 36 }), // 关联订单ID等
+		created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+	},
+	(table) => [
+		index("point_records_user_id_idx").on(table.user_id),
+		index("point_records_created_at_idx").on(table.created_at),
+	]
+);
+
+// 商品收藏表
+export const favorites = pgTable(
+	"favorites",
+	{
+		id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+		user_id: varchar("user_id", { length: 100 }).notNull(),
+		product_id: varchar("product_id", { length: 36 }).notNull().references(() => products.id),
+		created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+	},
+	(table) => [
+		index("favorites_user_id_idx").on(table.user_id),
+		index("favorites_product_id_idx").on(table.product_id),
+	]
+);
+
+// 商品评价表
+export const reviews = pgTable(
+	"reviews",
+	{
+		id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+		user_id: varchar("user_id", { length: 100 }).notNull(),
+		product_id: varchar("product_id", { length: 36 }).notNull().references(() => products.id),
+		order_id: varchar("order_id", { length: 36 }).notNull().references(() => orders.id),
+		rating: integer("rating").notNull(), // 1-5星
+		content: text("content"),
+		images: jsonb("images").$type<string[]>().default(sql`'[]'::jsonb`),
+		is_anonymous: boolean("is_anonymous").default(false).notNull(),
+		reply: text("reply"), // 商家回复
+		reply_at: timestamp("reply_at", { withTimezone: true }),
+		created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+	},
+	(table) => [
+		index("reviews_user_id_idx").on(table.user_id),
+		index("reviews_product_id_idx").on(table.product_id),
+		index("reviews_order_id_idx").on(table.order_id),
+	]
+);
+
+// 首页轮播图表
+export const banners = pgTable(
+	"banners",
+	{
+		id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+		title: varchar("title", { length: 100 }).notNull(),
+		image_url: text("image_url").notNull(),
+		link_type: varchar("link_type", { length: 20 }), // product, category, page
+		link_value: varchar("link_value", { length: 255 }), // 商品ID、分类名等
+		sort_order: integer("sort_order").default(0),
+		is_active: boolean("is_active").default(true).notNull(),
+		created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+	},
+	(table) => [
+		index("banners_is_active_idx").on(table.is_active),
+		index("banners_sort_order_idx").on(table.sort_order),
+	]
+);
+
 // 类型导出
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
@@ -278,3 +372,13 @@ export type ServiceOrder = typeof serviceOrders.$inferSelect;
 export type InsertServiceOrder = typeof serviceOrders.$inferInsert;
 export type CustomerMessage = typeof customerMessages.$inferSelect;
 export type InsertCustomerMessage = typeof customerMessages.$inferInsert;
+export type UserPoint = typeof userPoints.$inferSelect;
+export type InsertUserPoint = typeof userPoints.$inferInsert;
+export type PointRecord = typeof pointRecords.$inferSelect;
+export type InsertPointRecord = typeof pointRecords.$inferInsert;
+export type Favorite = typeof favorites.$inferSelect;
+export type InsertFavorite = typeof favorites.$inferInsert;
+export type Review = typeof reviews.$inferSelect;
+export type InsertReview = typeof reviews.$inferInsert;
+export type Banner = typeof banners.$inferSelect;
+export type InsertBanner = typeof banners.$inferInsert;
