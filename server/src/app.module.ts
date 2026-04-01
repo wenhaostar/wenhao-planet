@@ -5,9 +5,10 @@ import { ProductsModule } from './products/products.module';
 import { OrdersModule } from './orders/orders.module';
 import { AddressesModule } from './addresses/addresses.module';
 import { MerchantModule } from './merchant/merchant.module';
+import { UploadModule } from './upload/upload.module';
 
 @Module({
-  imports: [ProductsModule, OrdersModule, AddressesModule, MerchantModule],
+  imports: [ProductsModule, OrdersModule, AddressesModule, MerchantModule, UploadModule],
   controllers: [AppController],
   providers: [AppService],
 })

@@ -77,6 +77,7 @@ export const orders = pgTable(
 		total_amount: numeric("total_amount", { precision: 10, scale: 2 }).notNull(),
 		status: varchar("status", { length: 20 }).notNull().default('pending'),
 		payment_proof_url: text("payment_proof_url"),
+		payment_screenshots: jsonb("payment_screenshots").$type<string[]>().default(sql`'[]'::jsonb`),
 		created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 		updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow(),
 	},

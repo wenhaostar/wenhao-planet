@@ -7,6 +7,7 @@ export default defineAppConfig({
     'pages/payment/payment',
     'pages/success/success',
     'pages/orders/orders',
+    'pages/order-detail/order-detail',
     'pages/address/address',
     'pages/merchant/login/login',
     'pages/merchant/orders/orders',

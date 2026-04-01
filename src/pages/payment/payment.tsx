@@ -1,7 +1,7 @@
 import { View, Text, Image } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useState, useEffect, useRef } from 'react'
-import { QrCode, Clock } from 'lucide-react-taro'
+import { QrCode, Clock, Upload, Check } from 'lucide-react-taro'
 import { Card, CardContent } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
 import { Button } from '@/components/ui/button'
@@ -19,6 +19,8 @@ export default function Payment() {
   const [paymentQrUrl, setPaymentQrUrl] = useState('')
   const [pollingCount, setPollingCount] = useState(0)
   const [progress, setProgress] = useState(0)
+  const [uploading, setUploading] = useState(false)
+  const [uploadedImages, setUploadedImages] = useState<string[]>([])
   const pollingRef = useRef<any>(null)
 
   const MAX_POLLING_COUNT = 60 // 最多轮询60次（5分钟）
@@ -101,6 +103,56 @@ export default function Payment() {
     }
   }
 
+  const chooseAndUploadImage = async () => {
+    try {
+      // 选择图片
+      const result = await Taro.chooseImage({
+        count: 1,
+        sizeType: ['compressed'],
+        sourceType: ['album', 'camera']
+      })
+
+      const tempFilePath = result.tempFilePaths[0]
+      console.log('选择的图片路径:', tempFilePath)
+
+      setUploading(true)
+
+      // 上传图片
+      const uploadRes = await Network.uploadFile({
+        url: '/api/upload/image',
+        filePath: tempFilePath,
+        name: 'file'
+      })
+
+      console.log('上传响应:', uploadRes)
+
+      const data = typeof uploadRes.data === 'string' ? JSON.parse(uploadRes.data) : uploadRes.data
+      if (data.code === 200 && data.data?.url) {
+        setUploadedImages(prev => [...prev, data.data.url])
+        Taro.showToast({ title: '上传成功', icon: 'success' })
+
+        // 更新订单支付截图
+        await Network.request({
+          url: `/api/orders/${order?.id}`,
+          method: 'PUT',
+          data: {
+            payment_screenshots: [...uploadedImages, data.data.url]
+          }
+        })
+      } else {
+        throw new Error(data.msg || '上传失败')
+      }
+    } catch (error: any) {
+      console.error('上传支付截图失败:', error)
+      Taro.showToast({ 
+        title: error.message || '上传失败', 
+        icon: 'none' 
+      })
+    } finally {
+      setUploading(false)
+    }
+  }
+
   const goToSuccess = () => {
     if (pollingRef.current) {
       clearTimeout(pollingRef.current)
@@ -169,6 +221,49 @@ export default function Payment() {
               请使用微信或支付宝扫码支付
             </Text>
           </View>
+        </CardContent>
+      </Card>
+
+      {/* 支付截图上传 */}
+      <Card className="mb-4">
+        <CardContent className="p-4">
+          <View className="flex items-center justify-between mb-3">
+            <Text className="font-semibold">支付截图</Text>
+            <Button
+              size="sm"
+              onClick={chooseAndUploadImage}
+              disabled={uploading}
+            >
+              {uploading ? '上传中...' : '上传截图'}
+            </Button>
+          </View>
+
+          {uploadedImages.length > 0 ? (
+            <View className="grid grid-cols-3 gap-2">
+              {uploadedImages.map((url, index) => (
+                <View key={index} className="relative aspect-square bg-gray-100 rounded-lg overflow-hidden">
+                  <Image
+                    src={url}
+                    className="w-full h-full"
+                    mode="aspectFill"
+                  />
+                  <View className="absolute top-1 right-1 bg-green-500 rounded-full p-1">
+                    <Check size={12} color="#fff" />
+                  </View>
+                </View>
+              ))}
+            </View>
+          ) : (
+            <View 
+              className="flex flex-col items-center justify-center py-6 bg-gray-50 rounded-lg"
+              onClick={chooseAndUploadImage}
+            >
+              <Upload size={32} color="#9ca3af" />
+              <Text className="block text-sm text-gray-500 mt-2">
+                点击上传支付截图
+              </Text>
+            </View>
+          )}
         </CardContent>
       </Card>
 

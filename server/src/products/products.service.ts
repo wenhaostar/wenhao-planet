@@ -3,18 +3,22 @@ import { getSupabaseClient } from '@/storage/database/supabase-client';
 
 @Injectable()
 export class ProductsService {
-  async findAll(page: number = 1, pageSize: number = 10, category?: string) {
+  async findAll(page: number = 1, pageSize: number = 10, category?: string, search?: string) {
     const client = getSupabaseClient();
     const offset = (page - 1) * pageSize;
 
     let query = client
       .from('products')
-      .select('id, name, price, images, stock, category, created_at', { count: 'exact' })
+      .select('id, name, price, images, stock, category, description, created_at', { count: 'exact' })
       .order('created_at', { ascending: false })
       .range(offset, offset + pageSize - 1);
 
     if (category) {
       query = query.eq('category', category);
+    }
+
+    if (search) {
+      query = query.or(`name.ilike.%${search}%,description.ilike.%${search}%`);
     }
 
     const { data, error, count } = await query;

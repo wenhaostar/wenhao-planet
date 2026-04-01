@@ -61,7 +61,12 @@ export default function Orders() {
     return <Badge variant={config.variant}>{config.label}</Badge>
   }
 
-  const goToPayment = (orderId: string) => {
+  const goToDetail = (orderId: string) => {
+    Taro.navigateTo({ url: `/pages/order-detail/order-detail?id=${orderId}` })
+  }
+
+  const goToPayment = (orderId: string, e: any) => {
+    e.stopPropagation()
     Taro.navigateTo({ url: `/pages/payment/payment?id=${orderId}` })
   }
 
@@ -79,7 +84,11 @@ export default function Orders() {
       ) : (
         <View className="p-4 space-y-3">
           {orders.map((order) => (
-            <Card key={order.id}>
+            <Card
+              key={order.id}
+              className="cursor-pointer"
+              onClick={() => goToDetail(order.id)}
+            >
               <CardContent className="p-4">
                 <View className="flex items-center justify-between mb-3">
                   <Text className="text-xs text-gray-500">订单号: {order.order_no}</Text>
@@ -108,7 +117,7 @@ export default function Orders() {
                   <View className="mt-3 flex justify-end">
                     <Badge
                       className="cursor-pointer"
-                      onClick={() => goToPayment(order.id)}
+                      onClick={(e) => goToPayment(order.id, e)}
                     >
                       去支付
                     </Badge>

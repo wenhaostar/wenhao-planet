@@ -10,10 +10,11 @@ export class ProductsController {
     @Query('page') page?: string,
     @Query('page_size') pageSize?: string,
     @Query('category') category?: string,
+    @Query('search') search?: string,
   ) {
     const pageNum = parseInt(page || '1', 10);
     const pageSizeNum = parseInt(pageSize || '10', 10);
-    const result = await this.productsService.findAll(pageNum, pageSizeNum, category);
+    const result = await this.productsService.findAll(pageNum, pageSizeNum, category, search);
     return {
       code: 200,
       msg: 'success',
