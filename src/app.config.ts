@@ -13,9 +13,11 @@ export default defineAppConfig({
     'pages/settings/settings',
     'pages/recharge/recharge',
     'pages/coupons/coupons',
+    'pages/notifications/notifications',
     'pages/address/address',
     'pages/merchant/login/login',
     'pages/merchant/orders/orders',
+    'pages/merchant/manage/manage',
   ],
   window: {
     backgroundTextStyle: 'light',

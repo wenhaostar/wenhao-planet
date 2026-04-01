@@ -9,6 +9,7 @@ import { MerchantModule } from './merchant/merchant.module';
 import { UploadModule } from './upload/upload.module';
 import { BalanceModule } from './balance/balance.module';
 import { CouponModule } from './coupon/coupon.module';
+import { NotificationsModule } from './notifications/notifications.module';
 
 @Module({
   imports: [
@@ -20,6 +21,7 @@ import { CouponModule } from './coupon/coupon.module';
     UploadModule,
     BalanceModule,
     CouponModule,
+    NotificationsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

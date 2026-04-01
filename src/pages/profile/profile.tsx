@@ -1,7 +1,7 @@
 import { View, Text, Image } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useState, useEffect } from 'react'
-import { User, ChevronRight, Wallet, Ticket, Settings } from 'lucide-react-taro'
+import { User, ChevronRight, Wallet, Ticket, Settings, Bell } from 'lucide-react-taro'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Network } from '@/network'
@@ -35,12 +35,14 @@ export default function Profile() {
   })
   const [balance, setBalance] = useState<Balance | null>(null)
   const [couponCount, setCouponCount] = useState(0)
+  const [unreadCount, setUnreadCount] = useState(0)
 
   useEffect(() => {
     loadUserInfo()
     loadOrderStats()
     loadBalance()
     loadCouponCount()
+    loadUnreadCount()
   }, [])
 
   // 页面显示时重新加载
@@ -48,6 +50,7 @@ export default function Profile() {
     loadUserInfo()
     loadBalance()
     loadCouponCount()
+    loadUnreadCount()
   })
 
   const loadUserInfo = () => {
@@ -135,6 +138,25 @@ export default function Profile() {
     }
   }
 
+  const loadUnreadCount = async () => {
+    try {
+      const userId = Taro.getStorageSync('userId')
+      if (!userId) return
+      
+      const res = await Network.request({
+        url: '/api/notifications/unread-count',
+        method: 'GET',
+        data: { user_id: userId }
+      })
+      
+      if (res.data?.code === 200) {
+        setUnreadCount(res.data.data.count)
+      }
+    } catch (error) {
+      console.error('加载未读数量失败:', error)
+    }
+  }
+
   const goToOrders = (status?: string) => {
     if (status) {
       Taro.navigateTo({
@@ -173,8 +195,26 @@ export default function Profile() {
     Taro.navigateTo({ url: '/pages/settings/settings' })
   }
 
+  const goToNotifications = () => {
+    Taro.navigateTo({ url: '/pages/notifications/notifications' })
+  }
+
   return (
     <View className="min-h-screen bg-gray-50">
+      {/* 顶部设置和通知按钮 */}
+      <View className="fixed top-0 right-0 z-50 flex items-center gap-2 p-3">
+        <View className="relative" onClick={goToNotifications}>
+          <Bell size={24} color="#6b7280" />
+          {unreadCount > 0 && (
+            <View className="absolute -top-1 -right-1 bg-red-600 rounded-full min-w-4 h-4 flex items-center justify-center px-1">
+              <Text className="text-xs text-white">{unreadCount > 99 ? '99+' : unreadCount}</Text>
+            </View>
+          )}
+        </View>
+        <View onClick={goToSettings}>
+          <Settings size={24} color="#6b7280" />
+        </View>
+      </View>
       {/* 顶部设置按钮 */}
       <View
         style={{

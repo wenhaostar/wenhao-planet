@@ -191,6 +191,26 @@ export const coupons = pgTable(
 	]
 );
 
+// 消息通知表
+export const notifications = pgTable(
+	"notifications",
+	{
+		id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+		user_id: varchar("user_id", { length: 100 }).notNull(),
+		title: varchar("title", { length: 100 }).notNull(),
+		content: text("content").notNull(),
+		type: varchar("type", { length: 20 }).notNull(), // order, system, promotion
+		is_read: boolean("is_read").default(false).notNull(),
+		related_id: varchar("related_id", { length: 36 }), // 关联的订单ID等
+		created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+	},
+	(table) => [
+		index("notifications_user_id_idx").on(table.user_id),
+		index("notifications_is_read_idx").on(table.is_read),
+		index("notifications_created_at_idx").on(table.created_at),
+	]
+);
+
 // 类型导出
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
