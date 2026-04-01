@@ -212,6 +212,32 @@ export const notifications = pgTable(
 	]
 );
 
+// 服务订单表（代收发快递、外卖代取）
+export const serviceOrders = pgTable(
+	"service_orders",
+	{
+		id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+		order_no: varchar("order_no", { length: 32 }).notNull().unique(),
+		user_id: varchar("user_id", { length: 100 }).notNull(),
+		type: varchar("type", { length: 20 }).notNull(), // express, takeout
+		name: varchar("name", { length: 50 }).notNull(),
+		phone: varchar("phone", { length: 20 }).notNull(),
+		screenshot_url: text("screenshot_url").notNull(),
+		status: varchar("status", { length: 20 }).notNull().default('pending'), // pending, processing, completed, cancelled
+		fee: numeric("fee", { precision: 10, scale: 2 }).notNull().default('0'),
+		remark: text("remark"),
+		created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+		updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow(),
+	},
+	(table) => [
+		index("service_orders_order_no_idx").on(table.order_no),
+		index("service_orders_user_id_idx").on(table.user_id),
+		index("service_orders_type_idx").on(table.type),
+		index("service_orders_status_idx").on(table.status),
+		index("service_orders_created_at_idx").on(table.created_at),
+	]
+);
+
 // 类型导出
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
@@ -231,3 +257,5 @@ export type RechargeRecord = typeof rechargeRecords.$inferSelect;
 export type InsertRechargeRecord = typeof rechargeRecords.$inferInsert;
 export type Coupon = typeof coupons.$inferSelect;
 export type InsertCoupon = typeof coupons.$inferInsert;
+export type ServiceOrder = typeof serviceOrders.$inferSelect;
+export type InsertServiceOrder = typeof serviceOrders.$inferInsert;

@@ -10,6 +10,7 @@ import { UploadModule } from './upload/upload.module';
 import { BalanceModule } from './balance/balance.module';
 import { CouponModule } from './coupon/coupon.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { ServiceOrdersModule } from './service-orders/service-orders.module';
 
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import { NotificationsModule } from './notifications/notifications.module';
     BalanceModule,
     CouponModule,
     NotificationsModule,
+    ServiceOrdersModule,
   ],
   controllers: [AppController],
   providers: [AppService],

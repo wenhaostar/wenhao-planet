@@ -15,6 +15,8 @@ export default defineAppConfig({
     'pages/coupons/coupons',
     'pages/notifications/notifications',
     'pages/address/address',
+    'pages/express/express',
+    'pages/takeout/takeout',
     'pages/merchant/login/login',
     'pages/merchant/orders/orders',
     'pages/merchant/manage/manage',
@@ -22,7 +24,7 @@ export default defineAppConfig({
   window: {
     backgroundTextStyle: 'light',
     navigationBarBackgroundColor: '#ffffff',
-    navigationBarTitleText: '购物交易平台',
+    navigationBarTitleText: '米购',
     navigationBarTextStyle: 'black'
   },
   tabBar: {

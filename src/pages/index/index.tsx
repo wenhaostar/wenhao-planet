@@ -11,11 +11,12 @@ import { Network } from '@/network'
 
 // 固定分类列表
 const FIXED_CATEGORIES = [
-  { name: '零食饮品', icon: '🍎', isNextDay: false },
-  { name: '水果', icon: '🍇', isNextDay: true },
-  { name: '早餐', icon: '🥐', isNextDay: true },
-  { name: '代收发快递', icon: '📦', isNextDay: false },
-  { name: '外卖代取', icon: '🛵', isNextDay: false },
+  { name: '零食', icon: '🍪', isNextDay: false, type: 'product' },
+  { name: '饮品', icon: '🥤', isNextDay: false, type: 'product' },
+  { name: '水果', icon: '🍇', isNextDay: true, type: 'product' },
+  { name: '早餐', icon: '🥐', isNextDay: true, type: 'product' },
+  { name: '代收发快递', icon: '📦', isNextDay: false, type: 'service' },
+  { name: '外卖代取', icon: '🛵', isNextDay: false, type: 'service' },
 ]
 
 // 次日达分类列表
@@ -128,7 +129,18 @@ export default function Index() {
   }
 
   // 切换分类
-  const handleCategoryChange = (category: string) => {
+  const handleCategoryChange = (category: string, type: string) => {
+    // 服务类分类跳转到服务页面
+    if (type === 'service') {
+      if (category === '代收发快递') {
+        Taro.navigateTo({ url: '/pages/express/express' })
+      } else if (category === '外卖代取') {
+        Taro.navigateTo({ url: '/pages/takeout/takeout' })
+      }
+      return
+    }
+    
+    // 商品类分类进行筛选
     const newCategory = selectedCategory === category ? '' : category
     setSelectedCategory(newCategory)
     applyFilters(newCategory, sortBy)
@@ -301,21 +313,13 @@ export default function Index() {
       {/* 分类筛选栏 */}
       <View className="bg-white border-b border-gray-100">
         <View className="flex items-center px-4 py-3 overflow-x-auto" style={{ whiteSpace: 'nowrap' }}>
-          <View
-            className={`inline-flex items-center gap-1 mr-3 px-4 py-2 rounded-full ${
-              selectedCategory === '' ? 'bg-red-600' : 'bg-gray-100'
-            }`}
-            onClick={() => handleCategoryChange('')}
-          >
-            <Text className={selectedCategory === '' ? 'text-white' : 'text-gray-700'}>全部</Text>
-          </View>
           {FIXED_CATEGORIES.map((cat) => (
             <View
               key={cat.name}
               className={`inline-flex items-center gap-1 mr-3 px-4 py-2 rounded-full ${
                 selectedCategory === cat.name ? 'bg-red-600' : 'bg-gray-100'
               }`}
-              onClick={() => handleCategoryChange(cat.name)}
+              onClick={() => handleCategoryChange(cat.name, cat.type)}
             >
               <Text>{cat.icon}</Text>
               <Text className={selectedCategory === cat.name ? 'text-white' : 'text-gray-700'}>{cat.name}</Text>
