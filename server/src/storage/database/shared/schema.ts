@@ -108,6 +108,62 @@ export const orderItems = pgTable(
 	]
 );
 
+// 用户余额表
+export const userBalances = pgTable(
+	"user_balances",
+	{
+		id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+		user_id: varchar("user_id", { length: 100 }).notNull().unique(),
+		balance: numeric("balance", { precision: 10, scale: 2 }).notNull().default('0'),
+		total_recharged: numeric("total_recharged", { precision: 10, scale: 2 }).notNull().default('0'),
+		created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+		updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow(),
+	},
+	(table) => [
+		index("user_balances_user_id_idx").on(table.user_id),
+	]
+);
+
+// 充值记录表
+export const rechargeRecords = pgTable(
+	"recharge_records",
+	{
+		id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+		user_id: varchar("user_id", { length: 100 }).notNull(),
+		amount: numeric("amount", { precision: 10, scale: 2 }).notNull(),
+		status: varchar("status", { length: 20 }).notNull().default('pending'), // pending, paid, failed
+		payment_screenshot: text("payment_screenshot"),
+		created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+		updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow(),
+	},
+	(table) => [
+		index("recharge_records_user_id_idx").on(table.user_id),
+		index("recharge_records_status_idx").on(table.status),
+	]
+);
+
+// 优惠券表
+export const coupons = pgTable(
+	"coupons",
+	{
+		id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+		user_id: varchar("user_id", { length: 100 }).notNull(),
+		amount: numeric("amount", { precision: 10, scale: 2 }).notNull(),
+		type: varchar("type", { length: 20 }).notNull().default('no_threshold'), // no_threshold, discount
+		min_amount: numeric("min_amount", { precision: 10, scale: 2 }).default('0'), // 最低消费金额
+		status: varchar("status", { length: 20 }).notNull().default('available'), // available, used, expired
+		source: varchar("source", { length: 50 }).notNull(), // new_user, recharge, manual
+		order_id: varchar("order_id", { length: 36 }),
+		expired_at: timestamp("expired_at", { withTimezone: true }),
+		used_at: timestamp("used_at", { withTimezone: true }),
+		created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+	},
+	(table) => [
+		index("coupons_user_id_idx").on(table.user_id),
+		index("coupons_status_idx").on(table.status),
+	]
+);
+
 // 类型导出
 export type Product = typeof products.$inferSelect;
 export type InsertProduct = typeof products.$inferInsert;
@@ -119,3 +175,9 @@ export type Order = typeof orders.$inferSelect;
 export type InsertOrder = typeof orders.$inferInsert;
 export type OrderItem = typeof orderItems.$inferSelect;
 export type InsertOrderItem = typeof orderItems.$inferInsert;
+export type UserBalance = typeof userBalances.$inferSelect;
+export type InsertUserBalance = typeof userBalances.$inferInsert;
+export type RechargeRecord = typeof rechargeRecords.$inferSelect;
+export type InsertRechargeRecord = typeof rechargeRecords.$inferInsert;
+export type Coupon = typeof coupons.$inferSelect;
+export type InsertCoupon = typeof coupons.$inferInsert;
