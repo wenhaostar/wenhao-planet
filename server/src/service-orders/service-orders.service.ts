@@ -9,8 +9,33 @@ export class ServiceOrdersService {
     // 生成订单号
     const orderNo = `SV${Date.now()}${Math.floor(Math.random() * 1000).toString().padStart(3, '0')}`;
     
-    // 根据类型计算费用
-    const fee = type === 'express' ? '1.00' : '3.00'; // 快递最低1元，外卖固定3元
+    // 计算费用
+    let fee = '0.00';
+    
+    if (type === 'takeout') {
+      // 外卖代取：检查今日免费次数
+      const todayStart = new Date();
+      todayStart.setHours(0, 0, 0, 0);
+      const todayStartStr = todayStart.toISOString();
+      
+      const { data: todayOrders, error: countError } = await client
+        .from('service_orders')
+        .select('id')
+        .eq('user_id', userId)
+        .eq('type', 'takeout')
+        .gte('created_at', todayStartStr);
+      
+      if (countError) {
+        throw new Error(`查询今日订单失败: ${countError.message}`);
+      }
+      
+      // 今日订单数小于2次，则免费；否则收费3元
+      const todayCount = todayOrders?.length || 0;
+      fee = todayCount < 2 ? '0.00' : '3.00';
+    } else if (type === 'express') {
+      // 代收发快递：统一2元一件
+      fee = '2.00';
+    }
     
     const { data, error } = await client
       .from('service_orders')
@@ -32,7 +57,11 @@ export class ServiceOrdersService {
       throw new Error(`创建服务订单失败: ${error.message}`);
     }
 
-    return data;
+    // 返回额外信息：是否使用免费次数
+    return {
+      ...data,
+      is_free: fee === '0.00'
+    };
   }
 
   async findByUserId(userId: string, type?: string, status?: string) {

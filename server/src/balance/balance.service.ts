@@ -120,9 +120,21 @@ export class BalanceService {
         .eq('user_id', recharge.user_id);
     }
 
-    // 充值超过100元，发放2元优惠券
+    // 充值奖励：满50送2元代金券，满100送5元代金券
     const rechargeAmount = parseFloat(recharge.amount);
     if (rechargeAmount >= 100) {
+      // 满100送5元无门槛代金券
+      await client.from('coupons').insert({
+        user_id: recharge.user_id,
+        amount: '5',
+        type: 'no_threshold',
+        min_amount: '0',
+        status: 'available',
+        source: 'recharge',
+        expired_at: new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString(), // 30天后过期
+      });
+    } else if (rechargeAmount >= 50) {
+      // 满50送2元无门槛代金券
       await client.from('coupons').insert({
         user_id: recharge.user_id,
         amount: '2',

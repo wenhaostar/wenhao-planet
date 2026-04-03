@@ -17,6 +17,7 @@ import { FavoritesModule } from './favorites/favorites.module';
 import { BannersModule } from './banners/banners.module';
 import { ReviewsModule } from './reviews/reviews.module';
 import { DashboardModule } from './dashboard/dashboard.module';
+import { SuggestionsModule } from './suggestions/suggestions.module';
 
 @Module({
   imports: [
@@ -36,6 +37,7 @@ import { DashboardModule } from './dashboard/dashboard.module';
     BannersModule,
     ReviewsModule,
     DashboardModule,
+    SuggestionsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

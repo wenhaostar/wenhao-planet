@@ -107,12 +107,12 @@ export default function Takeout() {
             </View>
             <View>
               <Text className="block text-lg font-semibold">外卖代取</Text>
-              <Text className="text-sm text-gray-500">固定运费 3元/单</Text>
+              <Text className="text-sm text-gray-500">一日免费两次，超次3元/单</Text>
             </View>
           </View>
           <View className="bg-orange-50 rounded-lg p-3">
             <Text className="text-sm text-orange-800">
-              温馨提示：请上传外卖订单截图，我们会帮您代取外卖并送货上门。
+              温馨提示：每日前两单免费，第三单起收费3元/单。请上传外卖订单截图，我们会帮您代取外卖并送货上门。
             </Text>
           </View>
         </CardContent>

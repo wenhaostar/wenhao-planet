@@ -21,12 +21,12 @@ interface RechargeRecord {
   created_at: string
 }
 
-const presetAmounts = [20, 50, 100, 200, 500]
+const presetAmounts = [10, 20, 50, 100, 200]
 
 export default function Recharge() {
   const [balance, setBalance] = useState<Balance | null>(null)
   const [records, setRecords] = useState<RechargeRecord[]>([])
-  const [selectedAmount, setSelectedAmount] = useState<number>(20)
+  const [selectedAmount, setSelectedAmount] = useState<number>(10)
   const [customAmount, setCustomAmount] = useState('')
   const [loading, setLoading] = useState(false)
   const [uploading, setUploading] = useState(false)
@@ -79,8 +79,8 @@ export default function Recharge() {
   const createRecharge = async () => {
     const amount = customAmount ? parseInt(customAmount) : selectedAmount
     
-    if (amount < 20) {
-      Taro.showToast({ title: '最低充值20元', icon: 'none' })
+    if (amount <= 0) {
+      Taro.showToast({ title: '充值金额必须大于0', icon: 'none' })
       return
     }
 
@@ -215,7 +215,7 @@ export default function Recharge() {
       {/* 充值金额选择 */}
       <Card className="mb-4">
         <CardContent className="p-4">
-          <Text className="font-semibold mb-3">充值金额（最低20元）</Text>
+          <Text className="font-semibold mb-3">充值金额（无最低限制）</Text>
           
           <View className="grid grid-cols-3 gap-2 mb-3">
             {presetAmounts.map((amount) => (
@@ -242,19 +242,21 @@ export default function Recharge() {
             <Input
               className="bg-transparent w-full"
               type="number"
-              placeholder="或输入自定义金额（最低20元）"
+              placeholder="或输入自定义金额"
               value={customAmount}
               onInput={(e) => setCustomAmount(e.detail.value)}
             />
           </View>
 
-          {parseInt(customAmount) >= 100 && (
-            <View className="mt-3 bg-orange-50 rounded-lg p-3">
-              <Text className="text-sm text-orange-600">
-                充值满100元，赠送2元无门槛优惠券
-              </Text>
-            </View>
-          )}
+          {/* 充值优惠提示 */}
+          <View className="mt-3 bg-orange-50 rounded-lg p-3">
+            <Text className="text-sm text-orange-600 block">
+              充值满50元，赠送2元无门槛代金券
+            </Text>
+            <Text className="text-sm text-orange-600 block mt-1">
+              充值满100元，赠送5元无门槛代金券
+            </Text>
+          </View>
 
           <Button
             className="w-full mt-4"

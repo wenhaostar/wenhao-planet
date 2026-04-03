@@ -350,6 +350,27 @@ export const banners = pgTable(
 	]
 );
 
+// 用户意见表
+export const suggestions = pgTable(
+	"suggestions",
+	{
+		id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+		user_id: varchar("user_id", { length: 100 }).notNull(),
+		content: text("content").notNull(),
+		contact: varchar("contact", { length: 100 }), // 联系方式（可选）
+		status: varchar("status", { length: 20 }).notNull().default('pending'), // pending, adopted, rejected
+		reward_given: boolean("reward_given").default(false).notNull(), // 是否已发放奖励
+		admin_reply: text("admin_reply"), // 管理员回复
+		created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+		updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow(),
+	},
+	(table) => [
+		index("suggestions_user_id_idx").on(table.user_id),
+		index("suggestions_status_idx").on(table.status),
+		index("suggestions_created_at_idx").on(table.created_at),
+	]
+);
+
 // 类型导出
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
@@ -383,3 +404,5 @@ export type Review = typeof reviews.$inferSelect;
 export type InsertReview = typeof reviews.$inferInsert;
 export type Banner = typeof banners.$inferSelect;
 export type InsertBanner = typeof banners.$inferInsert;
+export type Suggestion = typeof suggestions.$inferSelect;
+export type InsertSuggestion = typeof suggestions.$inferInsert;

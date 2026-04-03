@@ -21,6 +21,7 @@ export default defineAppConfig({
     'pages/customer-chat/customer-chat',
     'pages/points/points',
     'pages/favorites/favorites',
+    'pages/suggestions/suggestions',
     'pages/merchant/login/login',
     'pages/merchant/orders/orders',
     'pages/merchant/manage/manage',

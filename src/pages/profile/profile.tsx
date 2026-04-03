@@ -1,7 +1,7 @@
 import { View, Text, Image } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useState, useEffect } from 'react'
-import { User, ChevronRight, Wallet, Ticket, Settings, Bell, ShoppingBag, MapPin, Heart, Headphones, LogOut, Star, Crown } from 'lucide-react-taro'
+import { User, ChevronRight, Wallet, Ticket, Settings, Bell, ShoppingBag, MapPin, Heart, Headphones, LogOut, Star, Crown, MessageSquare } from 'lucide-react-taro'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -618,6 +618,19 @@ export default function Profile() {
                 <Headphones size={18} color="#8b5cf6" />
               </View>
               <Text>客服中心</Text>
+            </View>
+            <ChevronRight size={18} color="#9ca3af" />
+          </View>
+
+          <View
+            className="flex items-center justify-between p-4 border-b border-gray-100"
+            onClick={() => Taro.navigateTo({ url: '/pages/suggestions/suggestions' })}
+          >
+            <View className="flex items-center gap-3">
+              <View className="w-8 h-8 rounded-lg bg-orange-100 flex items-center justify-center">
+                <MessageSquare size={18} color="#f59e0b" />
+              </View>
+              <Text>意见栏</Text>
             </View>
             <ChevronRight size={18} color="#9ca3af" />
           </View>

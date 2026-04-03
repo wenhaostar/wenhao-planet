@@ -107,12 +107,12 @@ export default function Express() {
             </View>
             <View>
               <Text className="block text-lg font-semibold">代收发快递</Text>
-              <Text className="text-sm text-gray-500">五斤以下1元 · 五斤以上3元 · 大件5元</Text>
+              <Text className="text-sm text-gray-500">统一收费 2元/件</Text>
             </View>
           </View>
           <View className="bg-orange-50 rounded-lg p-3">
             <Text className="text-sm text-orange-800">
-              温馨提示：请上传快递取件码截图，我们会帮您代取快递并送货上门。
+              温馨提示：无论大件小件，统一收费2元/件。请上传快递取件码截图，我们会帮您代取快递并送货上门。
             </Text>
           </View>
         </CardContent>

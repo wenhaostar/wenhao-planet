@@ -19,11 +19,11 @@ export class BalanceController {
   // 创建充值记录
   @Post('recharge')
   async createRecharge(@Body() body: { user_id: string; amount: number }) {
-    // 验证最低充值金额
-    if (body.amount < 20) {
+    // 验证充值金额必须大于0
+    if (body.amount <= 0) {
       return {
         code: 400,
-        msg: '最低充值金额为20元',
+        msg: '充值金额必须大于0',
         data: null,
       };
     }
