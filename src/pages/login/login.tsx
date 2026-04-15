@@ -11,50 +11,10 @@ export default function Login() {
   const [loading, setLoading] = useState(false)
   const [agreed, setAgreed] = useState(false)
   
-  // 用户自定义信息
+  // 用户信息
   const [avatar, setAvatar] = useState('')
   const [nickname, setNickname] = useState('')
-  const [wechatAuthorized, setWechatAuthorized] = useState(false)
-
-  // 获取微信头像昵称
-  const getWechatInfo = async () => {
-    if (Taro.getEnv() !== Taro.ENV_TYPE.WEAPP) {
-      Taro.showToast({ title: '请在微信小程序中使用', icon: 'none' })
-      return
-    }
-
-    try {
-      const res = await Taro.getUserProfile({ desc: '用于完善用户资料' })
-      
-      if (res.userInfo) {
-        setNickname(res.userInfo.nickName)
-        
-        if (res.userInfo.avatarUrl) {
-          try {
-            const downRes = await Network.downloadFile({ url: res.userInfo.avatarUrl })
-            if (downRes.tempFilePath) {
-              const uploadRes = await Network.uploadFile({
-                url: '/api/upload',
-                filePath: downRes.tempFilePath,
-                name: 'file'
-              })
-              const data = typeof uploadRes.data === 'string' ? JSON.parse(uploadRes.data) : uploadRes.data
-              if (data?.data?.url) {
-                setAvatar(data.data.url)
-              }
-            }
-          } catch (e) {
-            console.error('头像处理失败:', e)
-          }
-        }
-        setWechatAuthorized(true)
-        Taro.showToast({ title: '授权成功', icon: 'success' })
-      }
-    } catch (error) {
-      console.error('获取微信信息失败:', error)
-      Taro.showToast({ title: '授权失败，请重试', icon: 'none' })
-    }
-  }
+  const [nicknameError, setNicknameError] = useState('')
 
   // 选择本地头像
   const chooseLocalAvatar = async () => {
@@ -77,13 +37,31 @@ export default function Login() {
         const data = typeof uploadRes.data === 'string' ? JSON.parse(uploadRes.data) : uploadRes.data
         if (data?.data?.url) {
           setAvatar(data.data.url)
-          setWechatAuthorized(false)
+          Taro.showToast({ title: '上传成功', icon: 'success' })
         }
       }
     } catch (error) {
       console.error('选择头像失败:', error)
       Taro.showToast({ title: '选择失败', icon: 'none' })
     }
+  }
+
+  // 验证昵称
+  const validateNickname = (value: string) => {
+    if (!value.trim()) {
+      setNicknameError('请输入昵称')
+      return false
+    }
+    if (value.trim().length < 2) {
+      setNicknameError('昵称至少2个字符')
+      return false
+    }
+    if (value.trim().length > 20) {
+      setNicknameError('昵称最多20个字符')
+      return false
+    }
+    setNicknameError('')
+    return true
   }
 
   // 一键登录
@@ -93,22 +71,16 @@ export default function Login() {
       return
     }
 
-    if (Taro.getEnv() !== Taro.ENV_TYPE.WEAPP) {
-      Taro.showToast({ title: '请在微信小程序中登录', icon: 'none' })
-      return
-    }
+    if (!validateNickname(nickname)) return
 
     try {
       setLoading(true)
       
-      const { code: wxCode } = await Taro.login()
-      
       const res = await Network.request({
-        url: '/api/users/login/wechat',
+        url: '/api/users/login/custom',
         method: 'POST',
         data: { 
-          code: wxCode,
-          nickname: nickname || '微信用户',
+          nickname: nickname.trim(),
           avatar: avatar || ''
         }
       })
@@ -119,9 +91,8 @@ export default function Login() {
         const user = res.data.data
         Taro.setStorageSync('userId', user.id)
         Taro.setStorageSync('userInfo', {
-          nickname: user.nickname || '微信用户',
-          avatar: user.avatar || '',
-          openid: user.openid
+          nickname: user.nickname || nickname.trim(),
+          avatar: user.avatar || avatar
         })
         Taro.setStorageSync('isLoggedIn', true)
         
@@ -185,57 +156,43 @@ export default function Login() {
                   <Camera size={14} color="#fff" />
                 </View>
               </View>
-              <Text className="text-xs text-gray-400 mt-2">点击更换头像（选填）</Text>
+              <Text className="text-xs text-gray-400 mt-2">点击设置头像（选填）</Text>
             </View>
 
             {/* 昵称输入 */}
-            <View className="mb-6">
-              <Text className="text-sm text-gray-600 mb-2 text-center">设置昵称（选填）</Text>
+            <View className="mb-4">
+              <Text className="text-sm text-gray-600 mb-2 text-center">设置昵称</Text>
               <View className="bg-gray-50 rounded-xl px-4 py-3">
                 <Input
-                  type="nickname"
                   className="w-full text-center"
-                  placeholder="点击获取微信昵称或手动输入"
+                  placeholder="请输入昵称（2-20字符）"
                   value={nickname}
+                  maxlength={20}
                   onInput={(e) => {
                     setNickname(e.detail.value)
-                    setWechatAuthorized(false)
+                    if (nicknameError) validateNickname(e.detail.value)
                   }}
+                  onBlur={() => validateNickname(nickname)}
                 />
               </View>
-              {wechatAuthorized && nickname && (
-                <Text className="text-xs text-green-500 text-center mt-1">已授权微信昵称</Text>
+              {nicknameError && (
+                <Text className="text-xs text-red-500 text-center mt-1">{nicknameError}</Text>
               )}
             </View>
 
-            {/* 一键登录按钮 */}
-            {Taro.getEnv() === Taro.ENV_TYPE.WEAPP ? (
-              <Button
-                className="w-full py-3 text-base bg-green-500 hover:bg-green-600"
-                onClick={handleLogin}
-                disabled={loading}
-              >
-                {loading ? '登录中...' : '微信一键登录'}
-              </Button>
-            ) : (
-              <View className="w-full py-3 bg-gray-200 rounded-lg text-center">
-                <Text className="text-gray-500">请在微信小程序中登录</Text>
-              </View>
-            )}
-
-            {/* 授权按钮 */}
-            {Taro.getEnv() === Taro.ENV_TYPE.WEAPP && !wechatAuthorized && (
-              <View className="mt-4 pt-4 border-t border-gray-100">
-                <Button variant="outline" className="w-full" onClick={getWechatInfo}>
-                  授权获取微信头像昵称
-                </Button>
-              </View>
-            )}
+            {/* 登录按钮 */}
+            <Button
+              className="w-full py-3 text-base"
+              onClick={handleLogin}
+              disabled={loading}
+            >
+              {loading ? '登录中...' : '立即登录'}
+            </Button>
 
             {/* 安全提示 */}
             <View className="flex items-center justify-center gap-2 mt-3">
               <Shield size={14} color="#9ca3af" />
-              <Text className="text-xs text-gray-500">微信授权登录，安全可靠</Text>
+              <Text className="text-xs text-gray-500">信息安全有保障</Text>
             </View>
           </CardContent>
         </Card>

@@ -106,6 +106,61 @@ export class UsersService {
     return user;
   }
 
+  // 自定义登录（昵称+头像）
+  async loginCustom(nickname: string, avatar?: string) {
+    const client = getSupabaseClient();
+
+    // 生成唯一标识
+    const deviceId = `custom_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+
+    // 查找或创建用户
+    let { data: user } = await client
+      .from('users')
+      .select('*')
+      .eq('openid', deviceId)
+      .maybeSingle();
+
+    if (!user) {
+      // 创建新用户
+      const result = await client
+        .from('users')
+        .insert({
+          openid: deviceId,
+          is_logged_in: true,
+          nickname: nickname,
+          avatar: avatar || '',
+        })
+        .select()
+        .single();
+
+      if (result.error) {
+        throw new Error(`创建用户失败: ${result.error.message}`);
+      }
+      user = result.data;
+
+      // 发放新用户优惠券
+      await this.grantNewUserCoupon(user.id);
+    } else {
+      // 更新登录状态和用户信息
+      const updateData: any = { 
+        is_logged_in: true, 
+        updated_at: new Date().toISOString(),
+        nickname: nickname,
+      };
+      if (avatar) updateData.avatar = avatar;
+      
+      await client
+        .from('users')
+        .update(updateData)
+        .eq('id', user.id);
+      
+      user.nickname = nickname;
+      if (avatar) user.avatar = avatar;
+    }
+
+    return user;
+  }
+
   // 发放新用户优惠券
   private async grantNewUserCoupon(userId: string) {
     const client = getSupabaseClient();

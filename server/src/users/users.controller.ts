@@ -35,6 +35,25 @@ export class UsersController {
     }
   }
 
+  // 自定义登录（昵称+头像）
+  @Post('login/custom')
+  async loginCustom(@Body() body: { nickname: string; avatar?: string }) {
+    try {
+      const user = await this.usersService.loginCustom(body.nickname, body.avatar);
+      return {
+        code: 200,
+        msg: 'success',
+        data: user,
+      };
+    } catch (error: any) {
+      return {
+        code: 400,
+        msg: error.message,
+        data: null,
+      };
+    }
+  }
+
   // 微信登录
   @Post('login/wechat')
   async loginByWechat(@Body() body: { code: string; nickname?: string; avatar?: string }) {
