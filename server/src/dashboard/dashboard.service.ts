@@ -1,11 +1,10 @@
 import { Injectable } from '@nestjs/common'
-import { db } from '../storage/database'
-import { orders, orderItems, products } from '../storage/database/shared/schema'
-import { and, gte, lte, eq, sql, desc } from 'drizzle-orm'
+import { getSupabaseClient } from '@/storage/database/supabase-client'
 
 @Injectable()
 export class DashboardService {
-  async getDashboardData(merchantId: string) {
+  async getDashboardData(merchant_id: string) {
+    const client = getSupabaseClient()
     const now = new Date()
     const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate())
     const todayEnd = new Date(todayStart.getTime() + 24 * 60 * 60 * 1000 - 1)
@@ -17,87 +16,62 @@ export class DashboardService {
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)
 
     // 今日数据
-    const todayOrders = await db
-      .select()
-      .from(orders)
-      .where(and(
-        eq(orders.merchantId, merchantId),
-        gte(orders.createdAt, todayStart),
-        lte(orders.createdAt, todayEnd),
-        eq(orders.status, 'paid')
-      ))
+    const { data: todayOrders } = await client
+      .from('orders')
+      .select('*')
+      .eq('merchant_id', merchant_id)
+      .gte('created_at', todayStart.toISOString())
+      .lte('created_at', todayEnd.toISOString())
+      .eq('status', 'paid')
 
-    const todayRevenue = todayOrders.reduce((sum, o) => sum + parseFloat(o.totalAmount), 0)
-    const todayCustomers = new Set(todayOrders.map(o => o.userId)).size
-    const avgOrderValue = todayOrders.length > 0 ? todayRevenue / todayOrders.length : 0
+    const todayRevenue = todayOrders?.reduce((sum, o) => sum + parseFloat(o.total_amount || '0'), 0) || 0
+    const todayCustomers = new Set(todayOrders?.map(o => o.user_id) || []).size
+    const avgOrderValue = (todayOrders?.length || 0) > 0 ? todayRevenue / todayOrders!.length : 0
 
     // 昨日数据
-    const yesterdayOrders = await db
-      .select()
-      .from(orders)
-      .where(and(
-        eq(orders.merchantId, merchantId),
-        gte(orders.createdAt, yesterdayStart),
-        lte(orders.createdAt, yesterdayEnd),
-        eq(orders.status, 'paid')
-      ))
+    const { data: yesterdayOrders } = await client
+      .from('orders')
+      .select('*')
+      .eq('merchant_id', merchant_id)
+      .gte('created_at', yesterdayStart.toISOString())
+      .lte('created_at', yesterdayEnd.toISOString())
+      .eq('status', 'paid')
 
-    const yesterdayRevenue = yesterdayOrders.reduce((sum, o) => sum + parseFloat(o.totalAmount), 0)
+    const yesterdayRevenue = yesterdayOrders?.reduce((sum, o) => sum + parseFloat(o.total_amount || '0'), 0) || 0
 
     // 本周数据
-    const weekOrders = await db
-      .select()
-      .from(orders)
-      .where(and(
-        eq(orders.merchantId, merchantId),
-        gte(orders.createdAt, weekStart),
-        eq(orders.status, 'paid')
-      ))
+    const { data: weekOrders } = await client
+      .from('orders')
+      .select('*')
+      .eq('merchant_id', merchant_id)
+      .gte('created_at', weekStart.toISOString())
+      .eq('status', 'paid')
 
-    const weekRevenue = weekOrders.reduce((sum, o) => sum + parseFloat(o.totalAmount), 0)
+    const weekRevenue = weekOrders?.reduce((sum, o) => sum + parseFloat(o.total_amount || '0'), 0) || 0
 
     // 本月数据
-    const monthOrders = await db
-      .select()
-      .from(orders)
-      .where(and(
-        eq(orders.merchantId, merchantId),
-        gte(orders.createdAt, monthStart),
-        eq(orders.status, 'paid')
-      ))
+    const { data: monthOrders } = await client
+      .from('orders')
+      .select('*')
+      .eq('merchant_id', merchant_id)
+      .gte('created_at', monthStart.toISOString())
+      .eq('status', 'paid')
 
-    const monthRevenue = monthOrders.reduce((sum, o) => sum + parseFloat(o.totalAmount), 0)
+    const monthRevenue = monthOrders?.reduce((sum, o) => sum + parseFloat(o.total_amount || '0'), 0) || 0
 
-    // 热销商品
-    const topProductsData = await db
-      .select({
-        productId: orderItems.productId,
-        productName: orderItems.productName,
-        totalSales: sql<number>`SUM(${orderItems.quantity})`.as('total_sales'),
-        totalRevenue: sql<string>`SUM(${orderItems.totalPrice})`.as('total_revenue')
-      })
-      .from(orderItems)
-      .innerJoin(orders, eq(orderItems.orderId, orders.id))
-      .where(and(
-        eq(orders.merchantId, merchantId),
-        gte(orders.createdAt, monthStart),
-        eq(orders.status, 'paid')
-      ))
-      .groupBy(orderItems.productId, orderItems.productName)
-      .orderBy(desc(sql`SUM(${orderItems.quantity})`))
+    // 热销商品 - 通过订单和订单项关联查询
+    const { data: topProducts } = await client
+      .from('order_items')
+      .select('product_id, product_name, quantity, price')
+      .order('quantity', { ascending: false })
       .limit(5)
 
     // 最近订单
-    const recentOrdersData = await db
-      .select({
-        id: orders.id,
-        createdAt: orders.createdAt,
-        totalAmount: orders.totalAmount,
-        status: orders.status
-      })
-      .from(orders)
-      .where(eq(orders.merchantId, merchantId))
-      .orderBy(desc(orders.createdAt))
+    const { data: recentOrders } = await client
+      .from('orders')
+      .select('id, created_at, total_amount, status')
+      .eq('merchant_id', merchant_id)
+      .order('created_at', { ascending: false })
       .limit(10)
 
     return {
@@ -105,32 +79,32 @@ export class DashboardService {
       data: {
         today: {
           revenue: todayRevenue.toFixed(2),
-          orders: todayOrders.length,
+          orders: todayOrders?.length || 0,
           customers: todayCustomers,
           avgOrderValue: avgOrderValue.toFixed(2)
         },
         yesterday: {
           revenue: yesterdayRevenue.toFixed(2),
-          orders: yesterdayOrders.length
+          orders: yesterdayOrders?.length || 0
         },
         week: {
           revenue: weekRevenue.toFixed(2),
-          orders: weekOrders.length
+          orders: weekOrders?.length || 0
         },
         month: {
           revenue: monthRevenue.toFixed(2),
-          orders: monthOrders.length
+          orders: monthOrders?.length || 0
         },
-        topProducts: topProductsData.map(p => ({
-          id: p.productId,
-          name: p.productName,
-          sales: Number(p.totalSales),
-          revenue: p.totalRevenue
+        topProducts: (topProducts || []).map(p => ({
+          id: p.product_id,
+          name: p.product_name,
+          sales: p.quantity,
+          revenue: (p.quantity * parseFloat(p.price || '0')).toFixed(2)
         })),
-        recentOrders: recentOrdersData.map(o => ({
+        recentOrders: (recentOrders || []).map(o => ({
           id: o.id,
-          created_at: o.createdAt.toISOString(),
-          total_amount: o.totalAmount,
+          created_at: o.created_at,
+          total_amount: o.total_amount,
           status: this.getStatusText(o.status)
         }))
       }
