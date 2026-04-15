@@ -374,7 +374,7 @@ export default function Profile() {
               <View className="flex-1">
                 <Text className="text-lg font-semibold">{userInfo.nickname}</Text>
                 <Text className="text-sm text-gray-500 mt-1">
-                  {isLoggedIn ? userInfo.phone || '已登录' : '游客模式'}
+                  {isLoggedIn ? '微信用户' : '游客模式'}
                 </Text>
               </View>
               {!isLoggedIn ? (
