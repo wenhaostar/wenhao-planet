@@ -26,11 +26,11 @@ export class ReviewsService {
 
     if (error) throw new Error(`创建评价失败: ${error.message}`);
 
-    // 评价获得5积分
+    // 评价获得1积分
     await client.from('point_records').insert({
       user_id: reviewData.user_id,
       type: 'review',
-      points: 5,
+      points: 1,
       description: '评价商品获得积分',
       related_id: reviewData.product_id,
     });
@@ -46,8 +46,8 @@ export class ReviewsService {
       await client
         .from('user_points')
         .update({
-          points: userPoint.points + 5,
-          total_points: userPoint.total_points + 5,
+          points: userPoint.points + 1,
+          total_points: userPoint.total_points + 1,
         })
         .eq('user_id', reviewData.user_id);
     }

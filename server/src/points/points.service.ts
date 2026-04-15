@@ -74,13 +74,13 @@ export class PointsService {
       const lastCheckInDate = new Date(lastCheckIn.getFullYear(), lastCheckIn.getMonth(), lastCheckIn.getDate()).toISOString();
       
       if (lastCheckInDate === today) {
-        return { success: false, message: '今天已签到', points: 0 };
+        return { success: false, message: '今天已签到', points: 0, already_checked_in: true };
       }
     }
 
-    // 计算连续签到天数和奖励积分
+    // 计算连续签到天数
     let checkInDays = 1;
-    let bonusPoints = 5; // 基础签到积分
+    let bonusPoints = 1; // 每日签到基础1积分
 
     if (userPoint?.last_check_in) {
       const lastCheckIn = new Date(userPoint.last_check_in);
@@ -89,14 +89,12 @@ export class PointsService {
       if (lastCheckIn.toDateString() === yesterday.toDateString()) {
         // 连续签到
         checkInDays = (userPoint.check_in_days || 0) + 1;
-        // 连续签到奖励：每天额外+1积分，最高+10
-        bonusPoints = 5 + Math.min(checkInDays - 1, 10);
       }
     }
 
-    // 第7天额外奖励
-    if (checkInDays % 7 === 0) {
-      bonusPoints += 20;
+    // 连续签到7天额外奖励5积分
+    if (checkInDays === 7) {
+      bonusPoints += 5;
     }
 
     // 更新积分
@@ -127,7 +125,7 @@ export class PointsService {
       user_id: userId,
       type: 'check_in',
       points: bonusPoints,
-      description: `签到奖励${checkInDays % 7 === 0 ? '（连续7天额外奖励）' : ''}`,
+      description: checkInDays === 7 ? '签到奖励（连续7天额外奖励5积分）' : '每日签到奖励',
     });
 
     return {
@@ -135,6 +133,7 @@ export class PointsService {
       message: '签到成功',
       points: bonusPoints,
       check_in_days: checkInDays,
+      is_seventh_day: checkInDays === 7,
     };
   }
 

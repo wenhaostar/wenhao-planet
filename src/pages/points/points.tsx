@@ -186,10 +186,9 @@ export default function Points() {
           <View className="space-y-2 text-sm text-gray-600">
             <Text>• 实付满100元得1积分</Text>
             <Text>• 1积分可抵扣1元</Text>
-            <Text>• 每日签到获得5积分</Text>
-            <Text>• 连续签到每天额外+1积分（最高+10）</Text>
-            <Text>• 连续签到7天额外奖励20积分</Text>
-            <Text>• 评价商品获得5积分</Text>
+            <Text>• 每日签到获得1积分</Text>
+            <Text>• 连续签到7天额外奖励5积分</Text>
+            <Text>• 评价商品获得1积分</Text>
           </View>
         </CardContent>
       </Card>
