@@ -1,7 +1,7 @@
 import { View, Text, Image } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useState, useEffect } from 'react'
-import { Package, DollarSign, Users, LogOut, Plus, ToggleLeft, ToggleRight, Trash2, Eye, ChartBarBig, Pencil } from 'lucide-react-taro'
+import { Package, DollarSign, Users, LogOut, Plus, ToggleLeft, ToggleRight, Trash2, Eye, ChartBarBig, Pencil, QrCode, Upload } from 'lucide-react-taro'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -14,6 +14,7 @@ interface MerchantInfo {
   name: string
   account_type: 'master' | 'sub'
   parent_id?: string
+  payment_qr_code_url?: string
 }
 
 interface Product {
@@ -50,10 +51,12 @@ interface ProductFormData {
 
 export default function MerchantManage() {
   const [merchantInfo, setMerchantInfo] = useState<MerchantInfo | null>(null)
-  const [activeTab, setActiveTab] = useState<'products' | 'revenue' | 'accounts'>('products')
+  const [activeTab, setActiveTab] = useState<'products' | 'revenue' | 'accounts' | 'payment'>('products')
   const [products, setProducts] = useState<Product[]>([])
   const [dailyRevenue, setDailyRevenue] = useState<DailyRevenue | null>(null)
   const [subAccounts, setSubAccounts] = useState<SubAccount[]>([])
+  const [paymentQrUrl, setPaymentQrUrl] = useState<string>('')
+  const [uploadingQr, setUploadingQr] = useState(false)
   const [loading, setLoading] = useState(false)
   const [refreshKey, setRefreshKey] = useState(0)
 
@@ -95,6 +98,7 @@ export default function MerchantManage() {
     if (merchantInfo) {
       loadProducts()
       loadDailyRevenue()
+      loadPaymentQrCode()
       if (merchantInfo.account_type === 'master') {
         loadSubAccounts()
       }
@@ -146,6 +150,79 @@ export default function MerchantManage() {
       }
     } catch (error) {
       console.error('加载子账号失败:', error)
+    }
+  }
+
+  // 加载收款码
+  const loadPaymentQrCode = async () => {
+    if (!merchantInfo) return
+    try {
+      const res = await Network.request({
+        url: '/api/merchant/payment-qrcode',
+        method: 'GET',
+        data: { merchantId: merchantInfo.id }
+      })
+      console.log('收款码响应:', res.data)
+      if (res.data?.code === 200 && res.data?.data?.payment_qr_code_url) {
+        setPaymentQrUrl(res.data.data.payment_qr_code_url)
+      }
+    } catch (error) {
+      console.error('加载收款码失败:', error)
+    }
+  }
+
+  // 上传收款码
+  const uploadPaymentQrCode = async () => {
+    if (!merchantInfo) return
+    try {
+      const result = await Taro.chooseImage({
+        count: 1,
+        sizeType: ['compressed'],
+        sourceType: ['album', 'camera']
+      })
+      const tempFilePath = result.tempFilePaths[0]
+      console.log('选择的收款码图片:', tempFilePath)
+
+      setUploadingQr(true)
+
+      const uploadRes = await Network.uploadFile({
+        url: '/api/upload/image',
+        filePath: tempFilePath,
+        name: 'file'
+      })
+
+      console.log('上传收款码响应:', uploadRes)
+
+      const data = typeof uploadRes.data === 'string' ? JSON.parse(uploadRes.data) : uploadRes.data
+      if (data.code === 200 && data.data?.url) {
+        const qrCodeUrl = data.data.url
+
+        // 保存到商家信息
+        const saveRes = await Network.request({
+          url: '/api/merchant/payment-qrcode',
+          method: 'PUT',
+          data: {
+            merchantId: merchantInfo.id,
+            qrCodeUrl: qrCodeUrl
+          }
+        })
+
+        console.log('保存收款码响应:', saveRes)
+
+        if (saveRes.data?.code === 200) {
+          setPaymentQrUrl(qrCodeUrl)
+          Taro.showToast({ title: '收款码上传成功', icon: 'success' })
+        } else {
+          throw new Error(saveRes.data?.msg || '保存失败')
+        }
+      } else {
+        throw new Error(data.msg || '上传失败')
+      }
+    } catch (error: any) {
+      console.error('上传收款码失败:', error)
+      Taro.showToast({ title: error.message || '上传失败', icon: 'none' })
+    } finally {
+      setUploadingQr(false)
     }
   }
 
@@ -441,12 +518,18 @@ export default function MerchantManage() {
         >
           <Text>收款统计</Text>
         </View>
+        <View
+          className={`flex-1 py-2 text-center rounded ${activeTab === 'payment' ? 'bg-red-600 text-white' : 'text-gray-600'}`}
+          onClick={() => setActiveTab('payment')}
+        >
+          <Text>收款码</Text>
+        </View>
         {merchantInfo.account_type === 'master' && (
           <View
             className={`flex-1 py-2 text-center rounded ${activeTab === 'accounts' ? 'bg-red-600 text-white' : 'text-gray-600'}`}
             onClick={() => setActiveTab('accounts')}
           >
-            <Text>账号管理</Text>
+            <Text>账号</Text>
           </View>
         )}
       </View>
@@ -560,6 +643,79 @@ export default function MerchantManage() {
               查看所有订单
             </Button>
           </View>
+        </View>
+      )}
+
+      {/* 收款码设置 */}
+      {activeTab === 'payment' && (
+        <View className="px-4 mt-4">
+          <Card>
+            <CardContent className="p-6">
+              <View className="flex items-center gap-2 mb-4">
+                <QrCode size={24} color="#dc2626" />
+                <Text className="text-lg font-semibold">收款码设置</Text>
+              </View>
+              
+              <Text className="block text-sm text-gray-500 mb-4">
+                上传您的微信/支付宝收款码，用户下单时将显示此二维码进行扫码支付
+              </Text>
+
+              {/* 收款码展示/上传区域 */}
+              <View className="flex flex-col items-center">
+                {paymentQrUrl ? (
+                  <View className="relative">
+                    <View className="w-56 h-56 rounded-lg overflow-hidden border-2 border-gray-200">
+                      <Image
+                        src={paymentQrUrl}
+                        className="w-full h-full"
+                        mode="aspectFit"
+                      />
+                    </View>
+                    <View className="absolute -bottom-2 -right-2">
+                      <Button
+                        size="sm"
+                        onClick={uploadPaymentQrCode}
+                        disabled={uploadingQr}
+                      >
+                        <Upload size={14} color="#fff" className="mr-1" />
+                        {uploadingQr ? '上传中...' : '更换'}
+                      </Button>
+                    </View>
+                  </View>
+                ) : (
+                  <View
+                    className="w-56 h-56 rounded-lg border-2 border-dashed border-gray-300 flex flex-col items-center justify-center bg-gray-50"
+                    onClick={uploadPaymentQrCode}
+                  >
+                    {uploadingQr ? (
+                      <Text className="text-gray-500">上传中...</Text>
+                    ) : (
+                      <>
+                        <QrCode size={48} color="#d1d5db" />
+                        <Text className="block text-sm text-gray-500 mt-2">
+                          点击上传收款码
+                        </Text>
+                        <Text className="block text-xs text-gray-400 mt-1">
+                          支持微信/支付宝收款码
+                        </Text>
+                      </>
+                    )}
+                  </View>
+                )}
+              </View>
+
+              {/* 使用说明 */}
+              <View className="mt-6 pt-4 border-t border-gray-100">
+                <Text className="block text-sm font-medium mb-2">使用说明：</Text>
+                <Text className="block text-sm text-gray-500 leading-relaxed">
+                  1. 用户下单后将显示此收款码{'\n'}
+                  2. 用户扫码支付后点击&quot;已支付&quot;按钮{'\n'}
+                  3. 您在订单管理中确认收款即可{'\n'}
+                  4. 建议使用固定金额收款码以避免漏付
+                </Text>
+              </View>
+            </CardContent>
+          </Card>
         </View>
       )}
 

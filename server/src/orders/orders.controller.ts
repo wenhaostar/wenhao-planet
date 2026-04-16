@@ -63,4 +63,22 @@ export class OrdersController {
       data: order,
     };
   }
+
+  @Put(':id')
+  async update(@Param('id') id: string, @Body() body: any) {
+    try {
+      const order = await this.ordersService.update(id, body);
+      return {
+        code: 200,
+        msg: 'success',
+        data: order,
+      };
+    } catch (error: any) {
+      return {
+        code: 400,
+        msg: error.message,
+        data: null,
+      };
+    }
+  }
 }

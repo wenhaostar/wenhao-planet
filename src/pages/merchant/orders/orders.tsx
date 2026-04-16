@@ -35,6 +35,7 @@ interface RechargeRecord {
 
 const orderStatusConfig: Record<string, { label: string; variant: 'default' | 'secondary' | 'destructive' | 'outline'; color: string }> = {
   pending: { label: '待支付', variant: 'secondary', color: '#f59e0b' },
+  paid_confirm: { label: '待确认', variant: 'secondary', color: '#f59e0b' },
   paid: { label: '已支付', variant: 'default', color: '#22c55e' },
   shipped: { label: '已发货', variant: 'outline', color: '#3b82f6' },
   completed: { label: '已完成', variant: 'default', color: '#22c55e' },
@@ -114,7 +115,7 @@ export default function MerchantOrders() {
         const allOrders = res.data.data
         setOrderStats({
           total: allOrders.length,
-          pending: allOrders.filter((o: Order) => o.status === 'pending').length,
+          pending: allOrders.filter((o: Order) => o.status === 'pending' || o.status === 'paid_confirm').length,
           paid: allOrders.filter((o: Order) => o.status === 'paid').length,
           totalAmount: allOrders.reduce((sum: number, o: Order) => sum + parseFloat(o.total_amount), 0)
         })
@@ -450,7 +451,8 @@ export default function MerchantOrders() {
                         <Text className="text-lg font-bold text-red-600">¥{order.total_amount}</Text>
                       </View>
 
-                      {order.status === 'pending' && (
+                      {/* 待支付或待确认状态的订单显示确认收款按钮 */}
+                      {(order.status === 'pending' || order.status === 'paid_confirm') && (
                         <Button
                           className="w-full mt-3"
                           size="sm"

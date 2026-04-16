@@ -345,6 +345,13 @@ export class MerchantService {
   async updateOrderStatus(merchantId: string, orderId: string, status: string) {
     const client = getSupabaseClient();
 
+    // 获取订单信息用于处理积分
+    const { data: order } = await client
+      .from('orders')
+      .select('user_id, order_no, points_used, total_amount')
+      .eq('id', orderId)
+      .single();
+
     const { data, error } = await client
       .from('orders')
       .update({ status, updated_at: new Date().toISOString() })
@@ -356,7 +363,116 @@ export class MerchantService {
       throw new Error(`更新订单状态失败: ${error.message}`);
     }
 
+    // 商家确认收款时（状态变为 paid），处理积分
+    if (status === 'paid' && order) {
+      // 扣除使用的积分
+      if (order.points_used > 0) {
+        await this.deductPoints(order.user_id, order.points_used, orderId);
+      }
+      // 根据实付金额计算获得的积分（每100元得1积分）
+      const paidAmount = parseFloat(order.total_amount);
+      const pointsEarned = Math.floor(paidAmount / 100);
+      if (pointsEarned > 0) {
+        await this.addPoints(order.user_id, pointsEarned, orderId, paidAmount);
+      }
+      // 发送支付成功通知
+      await this.sendNotification(order.user_id, '支付成功', `您的订单 ${order.order_no} 支付成功`, 'order', orderId);
+    }
+
     return data;
+  }
+
+  // 扣除用户积分
+  private async deductPoints(userId: string, points: number, orderId: string) {
+    const client = getSupabaseClient();
+    
+    // 获取当前积分
+    const { data: balance } = await client
+      .from('user_balances')
+      .select('points')
+      .eq('user_id', userId)
+      .single();
+    
+    const currentPoints = balance?.points || 0;
+    
+    // 更新积分
+    await client
+      .from('user_balances')
+      .update({ 
+        points: Math.max(0, currentPoints - points),
+        updated_at: new Date().toISOString()
+      })
+      .eq('user_id', userId);
+
+    // 记录积分变动
+    await client
+      .from('point_transactions')
+      .insert({
+        user_id: userId,
+        points: -points,
+        type: 'deduct',
+        reason: `订单使用积分: -${points}`,
+        order_id: orderId,
+      });
+  }
+
+  // 添加用户积分
+  private async addPoints(userId: string, points: number, orderId: string, amount?: number) {
+    const client = getSupabaseClient();
+    
+    // 获取当前积分
+    const { data: balance } = await client
+      .from('user_balances')
+      .select('points')
+      .eq('user_id', userId)
+      .single();
+    
+    const currentPoints = balance?.points || 0;
+    
+    // 确保 user_balances 记录存在
+    if (!balance) {
+      await client
+        .from('user_balances')
+        .insert({
+          user_id: userId,
+          points: points,
+          balance: '0',
+        });
+    } else {
+      // 更新积分
+      await client
+        .from('user_balances')
+        .update({ 
+          points: currentPoints + points,
+          updated_at: new Date().toISOString()
+        })
+        .eq('user_id', userId);
+    }
+
+    // 记录积分变动
+    await client
+      .from('point_transactions')
+      .insert({
+        user_id: userId,
+        points: points,
+        type: 'earn',
+        reason: amount ? `订单消费获得积分: +${points} (消费${amount}元)` : `订单获得积分: +${points}`,
+        order_id: orderId,
+      });
+  }
+
+  // 发送通知
+  private async sendNotification(userId: string, title: string, content: string, type: string, relatedId?: string) {
+    const client = getSupabaseClient();
+    await client
+      .from('notifications')
+      .insert({
+        user_id: userId,
+        title,
+        content,
+        type,
+        related_id: relatedId,
+      });
   }
 
   // 创建商品

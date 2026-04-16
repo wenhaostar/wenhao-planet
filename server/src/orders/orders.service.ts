@@ -188,6 +188,71 @@ export class OrdersService {
     return data;
   }
 
+  // 更新订单（支持支付截图和状态）
+  async update(id: string, data: any) {
+    const client = getSupabaseClient();
+
+    const updateData: any = {
+      updated_at: new Date().toISOString(),
+    };
+
+    // 如果要更新支付截图
+    if (data.payment_screenshots !== undefined) {
+      updateData.payment_screenshots = data.payment_screenshots;
+    }
+
+    // 如果要更新状态
+    if (data.status) {
+      updateData.status = data.status;
+
+      // 获取订单信息用于发送通知
+      const { data: order } = await client
+        .from('orders')
+        .select('user_id, order_no, points_used, total_amount')
+        .eq('id', id)
+        .single();
+
+      // 支付成功时处理积分
+      if (data.status === 'paid' && order) {
+        // 扣除使用的积分
+        if (order.points_used > 0) {
+          await this.deductPoints(order.user_id, order.points_used, id);
+        }
+        // 根据实付金额计算获得的积分（每100元得1积分）
+        const paidAmount = parseFloat(order.total_amount);
+        const pointsEarned = Math.floor(paidAmount / 100);
+        if (pointsEarned > 0) {
+          await this.addPoints(order.user_id, pointsEarned, id, paidAmount);
+        }
+        // 发送支付成功通知
+        await this.sendNotification(order.user_id, '支付成功', `您的订单 ${order.order_no} 支付成功`, 'order', id);
+      }
+
+      // 用户确认支付（paid_confirm）时发送通知给商家
+      if (data.status === 'paid_confirm' && order) {
+        await this.sendNotification(order.user_id, '已确认支付', `您已确认订单 ${order.order_no} 支付，请等待商家确认`, 'order', id);
+      }
+
+      // 订单取消时解冻积分
+      if (data.status === 'cancelled' && order && order.points_used > 0) {
+        await this.refundPoints(order.user_id, order.points_used, id);
+      }
+    }
+
+    const { data: result, error } = await client
+      .from('orders')
+      .update(updateData)
+      .eq('id', id)
+      .select()
+      .single();
+
+    if (error) {
+      throw new Error(`更新订单失败: ${error.message}`);
+    }
+
+    return result;
+  }
+
   // 检查订单状态（支付后自动确认）
   private async checkOrderStatus(orderId: string) {
     const client = getSupabaseClient();

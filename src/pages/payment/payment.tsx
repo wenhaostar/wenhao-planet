@@ -1,7 +1,7 @@
 import { View, Text, Image } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { QrCode, Clock, Upload, Check, RefreshCw, CircleAlert, CircleCheck, X } from 'lucide-react-taro'
+import { QrCode, Clock, Upload, Check, RefreshCw, CircleAlert, CircleCheck, X, ScanLine } from 'lucide-react-taro'
 import { Card, CardContent } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
 import { Button } from '@/components/ui/button'
@@ -16,10 +16,11 @@ interface Order {
   created_at?: string
 }
 
-type PaymentStep = 'uploading' | 'waiting' | 'confirming' | 'success' | 'timeout'
+type PaymentStep = 'scanning' | 'paid' | 'waiting' | 'confirming' | 'success' | 'timeout'
 
 const stepConfig: Record<PaymentStep, { icon: any; title: string; desc: string; color: string }> = {
-  uploading: { icon: Upload, title: '上传支付截图', desc: '请扫码支付后上传支付截图', color: '#6b7280' },
+  scanning: { icon: ScanLine, title: '扫码支付', desc: '请使用微信或支付宝扫码支付', color: '#3b82f6' },
+  paid: { icon: Check, title: '已支付', desc: '请等待商家确认收款', color: '#f59e0b' },
   waiting: { icon: Clock, title: '等待商家确认', desc: '商家将在5分钟内确认支付', color: '#f59e0b' },
   confirming: { icon: RefreshCw, title: '正在确认中', desc: '请稍候...', color: '#3b82f6' },
   success: { icon: CircleCheck, title: '支付成功', desc: '订单已确认，感谢您的购买', color: '#22c55e' },
@@ -32,7 +33,7 @@ export default function Payment() {
   const [loading, setLoading] = useState(true)
   const [uploading, setUploading] = useState(false)
   const [uploadedImages, setUploadedImages] = useState<string[]>([])
-  const [currentStep, setCurrentStep] = useState<PaymentStep>('uploading')
+  const [currentStep, setCurrentStep] = useState<PaymentStep>('scanning')
   const [pollingCount, setPollingCount] = useState(0)
   const [remainingTime, setRemainingTime] = useState(30 * 60) // 30分钟倒计时
   const pollingRef = useRef<any>(null)
@@ -76,13 +77,22 @@ export default function Payment() {
 
   // 轮询支付状态
   useEffect(() => {
-    if (order && order.status === 'pending' && currentStep !== 'timeout' && pollingCount < MAX_POLLING_COUNT) {
+    // 在 pending 或 paid_confirm 状态下轮询
+    const shouldPoll = order && 
+      (order.status === 'pending' || order.status === 'paid_confirm') && 
+      currentStep !== 'timeout' && 
+      pollingCount < MAX_POLLING_COUNT
+    
+    if (shouldPoll) {
       const interval = POLLING_INTERVALS[Math.min(pollingCount, POLLING_INTERVALS.length - 1)]
       pollingRef.current = setTimeout(() => {
         checkPaymentStatus()
       }, interval)
     } else if (pollingCount >= MAX_POLLING_COUNT) {
-      setCurrentStep('timeout')
+      // 如果用户已点击"已支付"但商家超时未确认，保持在paid状态
+      if (currentStep !== 'paid') {
+        setCurrentStep('timeout')
+      }
     }
     return () => {
       if (pollingRef.current) {
@@ -117,6 +127,9 @@ export default function Payment() {
           setTimeout(() => goToSuccess(), 1500)
         } else if (res.data.data.status === 'cancelled') {
           setCurrentStep('timeout')
+        } else if (res.data.data.status === 'paid_confirm') {
+          // 用户已支付，等待商家确认
+          setCurrentStep('paid')
         } else if (res.data.data.payment_screenshots?.length > 0) {
           setUploadedImages(res.data.data.payment_screenshots)
           setCurrentStep('waiting')
@@ -174,6 +187,39 @@ export default function Payment() {
       }
     } catch (error) {
       console.error('查询支付状态失败:', error)
+    }
+  }
+
+  // 用户点击"已支付"按钮
+  const confirmPayment = async () => {
+    if (!order) return
+
+    try {
+      setCurrentStep('paid')
+      
+      // 更新订单状态为等待商家确认
+      const res = await Network.request({
+        url: `/api/orders/${order.id}`,
+        method: 'PUT',
+        data: {
+          status: 'paid_confirm'
+        }
+      })
+      
+      console.log('确认支付响应:', res.data)
+      
+      if (res.data?.code === 200) {
+        Taro.showToast({ title: '已确认支付，等待商家确认', icon: 'success' })
+        // 开始轮询等待商家确认
+        setPollingCount(0)
+      } else {
+        Taro.showToast({ title: res.data?.msg || '操作失败', icon: 'none' })
+        setCurrentStep('scanning')
+      }
+    } catch (error) {
+      console.error('确认支付失败:', error)
+      Taro.showToast({ title: '操作失败', icon: 'none' })
+      setCurrentStep('scanning')
     }
   }
 
@@ -239,10 +285,6 @@ export default function Payment() {
         payment_screenshots: newImages
       }
     })
-    
-    if (newImages.length === 0) {
-      setCurrentStep('uploading')
-    }
   }
 
   const goToSuccess = () => {
@@ -359,7 +401,7 @@ export default function Payment() {
       </Card>
 
       {/* 收款码 */}
-      {currentStep !== 'success' && currentStep !== 'timeout' && (
+      {(currentStep === 'scanning' || currentStep === 'paid') && (
         <Card className="mb-4">
           <CardContent className="p-6">
             <View className="flex flex-col items-center">
@@ -369,7 +411,7 @@ export default function Payment() {
               </View>
 
               {paymentQrUrl ? (
-                <View className="w-48 h-48 bg-gray-100 rounded-lg overflow-hidden">
+                <View className="w-56 h-56 bg-white rounded-lg overflow-hidden border-2 border-gray-200">
                   <Image
                     src={paymentQrUrl}
                     className="w-full h-full"
@@ -377,76 +419,142 @@ export default function Payment() {
                   />
                 </View>
               ) : (
-                <View className="w-48 h-48 bg-gray-100 rounded-lg flex items-center justify-center">
+                <View className="w-56 h-56 bg-gray-100 rounded-lg flex items-center justify-center">
                   <QrCode size={64} color="#d1d5db" />
+                  <Text className="block text-sm text-gray-500 mt-2">
+                    商家暂未设置收款码
+                  </Text>
                 </View>
               )}
 
-              <Text className="block text-sm text-gray-500 mt-4">
-                请使用微信或支付宝扫码支付
+              <Text className="block text-sm text-gray-500 mt-4 text-center">
+                扫码支付 ¥{order?.total_amount}{'\n'}
+                支付完成后点击下方&quot;已支付&quot;按钮
               </Text>
             </View>
           </CardContent>
         </Card>
       )}
 
-      {/* 支付截图上传 */}
-      {currentStep !== 'success' && currentStep !== 'timeout' && (
+      {/* 等待商家确认 */}
+      {currentStep === 'waiting' && (
+        <Card className="mb-4 border-yellow-400">
+          <CardContent className="p-6 text-center">
+            <Clock size={48} color="#f59e0b" className="mx-auto mb-4" />
+            <Text className="text-lg font-semibold">等待商家确认</Text>
+            <Text className="block text-sm text-gray-500 mt-2">
+              请耐心等待，商家确认后订单将自动完成
+            </Text>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* 已支付按钮 - 扫码后点击 */}
+      {currentStep === 'scanning' && (
+        <View className="mb-4">
+          <Button 
+            className="w-full bg-green-600 hover:bg-green-700" 
+            size="lg"
+            onClick={confirmPayment}
+          >
+            <Check size={20} color="#fff" className="mr-2" />
+            我已支付完成
+          </Button>
+          <Text className="block text-xs text-gray-400 text-center mt-2">
+            点击前请确保已扫码支付 ¥{order?.total_amount}
+          </Text>
+        </View>
+      )}
+
+      {/* 备用：支付截图上传（可选） */}
+      {currentStep === 'scanning' && (
+        <Card className="mb-4">
+          <CardContent className="p-4">
+            <Text className="block text-sm text-gray-500 mb-3 text-center">
+              备用：上传支付截图以便商家核实
+            </Text>
+            <View className="flex flex-col items-center">
+              {uploadedImages.length > 0 ? (
+                <View className="flex flex-wrap gap-2 justify-center">
+                  {uploadedImages.map((url, index) => (
+                    <View key={index} className="relative w-16 h-16">
+                      <Image
+                        src={url}
+                        className="w-full h-full rounded-lg"
+                        mode="aspectFill"
+                      />
+                      <View
+                        className="absolute -top-1 -right-1 bg-red-500 rounded-full p-1"
+                        onClick={() => removeImage(index)}
+                      >
+                        <X size={12} color="#fff" />
+                      </View>
+                    </View>
+                  ))}
+                  {uploadedImages.length < 3 && (
+                    <View 
+                      className="w-16 h-16 rounded-lg flex items-center justify-center border-2 border-dashed border-gray-300 bg-gray-50"
+                      onClick={chooseAndUploadImage}
+                    >
+                      <Upload size={20} color="#9ca3af" />
+                    </View>
+                  )}
+                </View>
+              ) : (
+                <View 
+                  className="w-full py-4 bg-gray-50 rounded-lg flex items-center justify-center"
+                  onClick={chooseAndUploadImage}
+                >
+                  <Upload size={20} color="#9ca3af" className="mr-2" />
+                  <Text className="text-sm text-gray-500">
+                    {uploading ? '上传中...' : '上传支付截图（可选）'}
+                  </Text>
+                </View>
+              )}
+            </View>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* 已支付状态 */}
+      {currentStep === 'paid' && (
         <Card className="mb-4">
           <CardContent className="p-4">
             <View className="flex items-center justify-between mb-3">
-              <Text className="font-semibold">支付截图</Text>
+              <Text className="font-semibold">已上传的支付凭证</Text>
               <Button
                 size="sm"
+                variant="outline"
                 onClick={chooseAndUploadImage}
                 disabled={uploading}
               >
-                {uploading ? '上传中...' : '上传截图'}
+                <Upload size={14} color="#3b82f6" className="mr-1" />
+                补充截图
               </Button>
             </View>
 
             {uploadedImages.length > 0 ? (
-              <View className="grid grid-cols-3 gap-2">
+              <View className="flex flex-wrap gap-2">
                 {uploadedImages.map((url, index) => (
-                  <View key={index} className="relative aspect-square bg-gray-100 rounded-lg overflow-hidden">
+                  <View key={index} className="relative w-16 h-16">
                     <Image
                       src={url}
-                      className="w-full h-full"
+                      className="w-full h-full rounded-lg"
                       mode="aspectFill"
                     />
-                    <View className="absolute top-1 right-1 bg-green-500 rounded-full p-1">
-                      <Check size={12} color="#fff" />
-                    </View>
                     <View
-                      className="absolute top-1 left-1 bg-black bg-opacity-50 rounded-full p-1"
+                      className="absolute -top-1 -right-1 bg-red-500 rounded-full p-1"
                       onClick={() => removeImage(index)}
                     >
                       <X size={12} color="#fff" />
                     </View>
                   </View>
                 ))}
-                {uploadedImages.length < 3 && (
-                  <View 
-                    className="aspect-square bg-gray-50 rounded-lg flex items-center justify-center border-2 border-dashed border-gray-300"
-                    onClick={chooseAndUploadImage}
-                  >
-                    <Upload size={24} color="#9ca3af" />
-                  </View>
-                )}
               </View>
             ) : (
-              <View 
-                className="flex flex-col items-center justify-center py-6 bg-gray-50 rounded-lg"
-                onClick={chooseAndUploadImage}
-              >
-                <Upload size={32} color="#9ca3af" />
-                <Text className="block text-sm text-gray-500 mt-2">
-                  点击上传支付截图
-                </Text>
-                <Text className="block text-xs text-gray-400 mt-1">
-                  支持最多3张截图
-                </Text>
-              </View>
+              <Text className="block text-sm text-gray-400 text-center py-2">
+                暂无支付截图
+              </Text>
             )}
           </CardContent>
         </Card>
