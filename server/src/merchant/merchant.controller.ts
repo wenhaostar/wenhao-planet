@@ -198,6 +198,105 @@ export class MerchantController {
     }
   }
 
+  // 创建商品
+  @Post('products')
+  async createProduct(
+    @Body() body: {
+      merchantId: string;
+      name: string;
+      price: number;
+      stock: number;
+      category?: string;
+      description?: string;
+      images?: string[];
+      weight?: number;
+    }
+  ) {
+    try {
+      const data = await this.merchantService.createProduct(body.merchantId, {
+        name: body.name,
+        price: body.price,
+        stock: body.stock,
+        category: body.category,
+        description: body.description,
+        images: body.images,
+        weight: body.weight,
+      });
+      return {
+        code: 200,
+        msg: 'success',
+        data,
+      };
+    } catch (error: any) {
+      return {
+        code: 400,
+        msg: error.message,
+        data: null,
+      };
+    }
+  }
+
+  // 更新商品详情
+  @Put('products/:id')
+  async updateProduct(
+    @Param('id') productId: string,
+    @Body() body: {
+      merchantId: string;
+      name?: string;
+      price?: number;
+      stock?: number;
+      category?: string;
+      description?: string;
+      images?: string[];
+      weight?: number;
+    }
+  ) {
+    try {
+      const data = await this.merchantService.updateProduct(body.merchantId, productId, {
+        name: body.name,
+        price: body.price,
+        stock: body.stock,
+        category: body.category,
+        description: body.description,
+        images: body.images,
+        weight: body.weight,
+      });
+      return {
+        code: 200,
+        msg: 'success',
+        data,
+      };
+    } catch (error: any) {
+      return {
+        code: 400,
+        msg: error.message,
+        data: null,
+      };
+    }
+  }
+
+  // 删除商品
+  @Delete('products/:id')
+  async deleteProduct(
+    @Param('id') productId: string,
+    @Query('merchantId') merchantId: string
+  ) {
+    try {
+      const data = await this.merchantService.deleteProduct(merchantId, productId);
+      return {
+        code: 200,
+        msg: 'success',
+        data,
+      };
+    } catch (error: any) {
+      return {
+        code: 400,
+        msg: error.message,
+        data: null,
+      };
+    }
+  }
+
   // 获取订单列表
   @Get('orders')
   async getOrders(

@@ -358,4 +358,122 @@ export class MerchantService {
 
     return data;
   }
+
+  // 创建商品
+  async createProduct(merchantId: string, productData: {
+    name: string;
+    price: number;
+    stock: number;
+    category?: string;
+    description?: string;
+    images?: string[];
+    weight?: number;
+  }) {
+    const client = getSupabaseClient();
+
+    const { data: merchant } = await client
+      .from('merchants')
+      .select('id')
+      .eq('id', merchantId)
+      .single();
+
+    if (!merchant) {
+      throw new Error('商家不存在');
+    }
+
+    const { data, error } = await client
+      .from('products')
+      .insert({
+        name: productData.name,
+        price: productData.price,
+        stock: productData.stock,
+        category: productData.category || '默认',
+        description: productData.description || '',
+        images: productData.images || [],
+        weight: productData.weight || 0,
+        is_active: true,
+      })
+      .select()
+      .single();
+
+    if (error) {
+      throw new Error(`创建商品失败: ${error.message}`);
+    }
+
+    return data;
+  }
+
+  // 更新商品详情
+  async updateProduct(merchantId: string, productId: string, productData: {
+    name?: string;
+    price?: number;
+    stock?: number;
+    category?: string;
+    description?: string;
+    images?: string[];
+    weight?: number;
+  }) {
+    const client = getSupabaseClient();
+
+    const { data: merchant } = await client
+      .from('merchants')
+      .select('id')
+      .eq('id', merchantId)
+      .single();
+
+    if (!merchant) {
+      throw new Error('商家不存在');
+    }
+
+    const updateData: any = {
+      updated_at: new Date().toISOString(),
+    };
+
+    if (productData.name !== undefined) updateData.name = productData.name;
+    if (productData.price !== undefined) updateData.price = productData.price;
+    if (productData.stock !== undefined) updateData.stock = productData.stock;
+    if (productData.category !== undefined) updateData.category = productData.category;
+    if (productData.description !== undefined) updateData.description = productData.description;
+    if (productData.images !== undefined) updateData.images = productData.images;
+    if (productData.weight !== undefined) updateData.weight = productData.weight;
+
+    const { data, error } = await client
+      .from('products')
+      .update(updateData)
+      .eq('id', productId)
+      .select()
+      .single();
+
+    if (error) {
+      throw new Error(`更新商品失败: ${error.message}`);
+    }
+
+    return data;
+  }
+
+  // 删除商品
+  async deleteProduct(merchantId: string, productId: string) {
+    const client = getSupabaseClient();
+
+    const { data: merchant } = await client
+      .from('merchants')
+      .select('id')
+      .eq('id', merchantId)
+      .single();
+
+    if (!merchant) {
+      throw new Error('商家不存在');
+    }
+
+    const { error } = await client
+      .from('products')
+      .delete()
+      .eq('id', productId);
+
+    if (error) {
+      throw new Error(`删除商品失败: ${error.message}`);
+    }
+
+    return { success: true };
+  }
 }

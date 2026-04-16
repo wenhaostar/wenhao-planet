@@ -1,7 +1,7 @@
 import { View, Text, Image } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useState, useEffect } from 'react'
-import { Package, DollarSign, Users, LogOut, Plus, ToggleLeft, ToggleRight, Trash2, Eye, ChartBarBig } from 'lucide-react-taro'
+import { Package, DollarSign, Users, LogOut, Plus, ToggleLeft, ToggleRight, Trash2, Eye, ChartBarBig, Pencil } from 'lucide-react-taro'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -23,6 +23,9 @@ interface Product {
   stock: number
   is_active: boolean
   images: string[]
+  category?: string
+  description?: string
+  weight?: number
 }
 
 interface SubAccount {
@@ -37,6 +40,14 @@ interface DailyRevenue {
   order_count: number
 }
 
+interface ProductFormData {
+  name: string
+  price: string
+  stock: string
+  category: string
+  description: string
+}
+
 export default function MerchantManage() {
   const [merchantInfo, setMerchantInfo] = useState<MerchantInfo | null>(null)
   const [activeTab, setActiveTab] = useState<'products' | 'revenue' | 'accounts'>('products')
@@ -44,10 +55,32 @@ export default function MerchantManage() {
   const [dailyRevenue, setDailyRevenue] = useState<DailyRevenue | null>(null)
   const [subAccounts, setSubAccounts] = useState<SubAccount[]>([])
   const [loading, setLoading] = useState(false)
-  
+  const [refreshKey, setRefreshKey] = useState(0)
+
   // 创建子账号弹窗
   const [createAccountDialog, setCreateAccountDialog] = useState(false)
   const [newAccount, setNewAccount] = useState({ username: '', password: '', name: '' })
+
+  // 新增商品弹窗
+  const [addProductDialog, setAddProductDialog] = useState(false)
+  const [productForm, setProductForm] = useState<ProductFormData>({
+    name: '',
+    price: '',
+    stock: '',
+    category: '',
+    description: ''
+  })
+
+  // 编辑商品弹窗
+  const [editProductDialog, setEditProductDialog] = useState(false)
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null)
+  const [editForm, setEditForm] = useState<ProductFormData>({
+    name: '',
+    price: '',
+    stock: '',
+    category: '',
+    description: ''
+  })
 
   useEffect(() => {
     const merchant = Taro.getStorageSync('merchantInfo')
@@ -66,7 +99,7 @@ export default function MerchantManage() {
         loadSubAccounts()
       }
     }
-  }, [merchantInfo])
+  }, [merchantInfo, refreshKey])
 
   const loadProducts = async () => {
     if (!merchantInfo) return
@@ -133,7 +166,7 @@ export default function MerchantManage() {
           title: product.is_active ? '已下架' : '已上架',
           icon: 'success'
         })
-        loadProducts()
+        setRefreshKey(prev => prev + 1)
       }
     } catch (error) {
       console.error('更新商品状态失败:', error)
@@ -141,6 +174,124 @@ export default function MerchantManage() {
     } finally {
       setLoading(false)
     }
+  }
+
+  // 新增商品
+  const handleAddProduct = async () => {
+    if (!merchantInfo) return
+    if (!productForm.name || !productForm.price || !productForm.stock) {
+      Taro.showToast({ title: '请填写必填项', icon: 'none' })
+      return
+    }
+    try {
+      setLoading(true)
+      const res = await Network.request({
+        url: '/api/merchant/products',
+        method: 'POST',
+        data: {
+          merchantId: merchantInfo.id,
+          name: productForm.name,
+          price: parseFloat(productForm.price),
+          stock: parseInt(productForm.stock),
+          category: productForm.category || '默认',
+          description: productForm.description
+        }
+      })
+      if (res.data?.code === 200) {
+        Taro.showToast({ title: '添加成功', icon: 'success' })
+        setAddProductDialog(false)
+        setProductForm({ name: '', price: '', stock: '', category: '', description: '' })
+        setRefreshKey(prev => prev + 1)
+      } else {
+        Taro.showToast({ title: res.data?.msg || '添加失败', icon: 'none' })
+      }
+    } catch (error) {
+      console.error('添加商品失败:', error)
+      Taro.showToast({ title: '添加失败', icon: 'none' })
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  // 编辑商品
+  const handleEditProduct = async () => {
+    if (!merchantInfo || !editingProduct) return
+    if (!editForm.name || !editForm.price || !editForm.stock) {
+      Taro.showToast({ title: '请填写必填项', icon: 'none' })
+      return
+    }
+    try {
+      setLoading(true)
+      const res = await Network.request({
+        url: `/api/merchant/products/${editingProduct.id}`,
+        method: 'PUT',
+        data: {
+          merchantId: merchantInfo.id,
+          name: editForm.name,
+          price: parseFloat(editForm.price),
+          stock: parseInt(editForm.stock),
+          category: editForm.category || '默认',
+          description: editForm.description
+        }
+      })
+      if (res.data?.code === 200) {
+        Taro.showToast({ title: '修改成功', icon: 'success' })
+        setEditProductDialog(false)
+        setEditingProduct(null)
+        setRefreshKey(prev => prev + 1)
+      } else {
+        Taro.showToast({ title: res.data?.msg || '修改失败', icon: 'none' })
+      }
+    } catch (error) {
+      console.error('修改商品失败:', error)
+      Taro.showToast({ title: '修改失败', icon: 'none' })
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  // 删除商品
+  const handleDeleteProduct = (product: Product) => {
+    if (!merchantInfo) return
+    Taro.showModal({
+      title: '确认删除',
+      content: `确定要删除商品"${product.name}"吗？`,
+      success: async (res) => {
+        if (res.confirm) {
+          try {
+            setLoading(true)
+            const response = await Network.request({
+              url: `/api/merchant/products/${product.id}`,
+              method: 'DELETE',
+              data: { merchantId: merchantInfo.id }
+            })
+            if (response.data?.code === 200) {
+              Taro.showToast({ title: '删除成功', icon: 'success' })
+              setRefreshKey(prev => prev + 1)
+            } else {
+              Taro.showToast({ title: response.data?.msg || '删除失败', icon: 'none' })
+            }
+          } catch (error) {
+            console.error('删除商品失败:', error)
+            Taro.showToast({ title: '删除失败', icon: 'none' })
+          } finally {
+            setLoading(false)
+          }
+        }
+      }
+    })
+  }
+
+  const openEditDialog = (product: Product) => {
+    setEditingProduct(product)
+    setEditForm({
+      name: product.name,
+      price: product.price.toString(),
+      stock: product.stock.toString(),
+      category: product.category || '',
+      description: product.description || ''
+    })
+    setEditProductDialog(true)
   }
 
   const createSubAccount = async () => {
@@ -302,7 +453,13 @@ export default function MerchantManage() {
 
       {/* 商品管理 */}
       {activeTab === 'products' && (
-        <View className="px-4 mt-4">
+        <View className="px-4 mt-4 mb-20">
+          {/* 新增商品按钮 */}
+          <Button className="w-full mb-4" onClick={() => setAddProductDialog(true)}>
+            <Plus size={16} color="#fff" className="mr-1" />
+            新增商品
+          </Button>
+
           {products.map((product) => (
             <Card key={product.id} className="mb-3">
               <CardContent className="p-4">
@@ -327,8 +484,13 @@ export default function MerchantManage() {
                       ¥{product.price}
                     </Text>
                   </View>
+                </View>
+
+                {/* 操作按钮 */}
+                <View className="flex items-center justify-between mt-3 pt-3 border-t border-gray-100">
+                  {/* 上下架开关 */}
                   <View
-                    className="flex flex-col items-center gap-2"
+                    className="flex flex-col items-center"
                     onClick={() => toggleProductStatus(product)}
                   >
                     {product.is_active ? (
@@ -336,9 +498,27 @@ export default function MerchantManage() {
                     ) : (
                       <ToggleLeft size={32} color="#9ca3af" />
                     )}
-                    <Text className={`text-xs ${product.is_active ? 'text-green-600' : 'text-gray-500'}`}>
+                    <Text className={`text-xs mt-1 ${product.is_active ? 'text-green-600' : 'text-gray-500'}`}>
                       {product.is_active ? '已上架' : '已下架'}
                     </Text>
+                  </View>
+
+                  {/* 编辑按钮 */}
+                  <View
+                    className="flex flex-col items-center"
+                    onClick={() => openEditDialog(product)}
+                  >
+                    <Pencil size={24} color="#3b82f6" />
+                    <Text className="text-xs mt-1 text-blue-500">编辑</Text>
+                  </View>
+
+                  {/* 删除按钮 */}
+                  <View
+                    className="flex flex-col items-center"
+                    onClick={() => handleDeleteProduct(product)}
+                  >
+                    <Trash2 size={24} color="#ef4444" />
+                    <Text className="text-xs mt-1 text-red-500">删除</Text>
                   </View>
                 </View>
               </CardContent>
@@ -346,7 +526,8 @@ export default function MerchantManage() {
           ))}
           {products.length === 0 && (
             <View className="text-center py-8">
-              <Text className="text-gray-400">暂无商品</Text>
+              <Package size={48} className="mx-auto mb-4" color="#9ca3af" />
+              <Text className="text-gray-400">暂无商品，点击上方按钮添加</Text>
             </View>
           )}
         </View>
@@ -423,6 +604,174 @@ export default function MerchantManage() {
           )}
         </View>
       )}
+
+      {/* 新增商品弹窗 */}
+      <Dialog open={addProductDialog} onOpenChange={setAddProductDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <Text className="text-lg font-bold">新增商品</Text>
+          </DialogHeader>
+
+          <View className="space-y-4 py-4">
+            <View>
+              <Text className="block text-sm font-semibold mb-2">商品名称 *</Text>
+              <View className="bg-gray-50 rounded-lg px-4 py-3">
+                <Input
+                  className="bg-transparent w-full"
+                  placeholder="请输入商品名称"
+                  value={productForm.name}
+                  onInput={(e) => setProductForm({ ...productForm, name: e.detail.value })}
+                />
+              </View>
+            </View>
+
+            <View className="flex gap-3">
+              <View className="flex-1">
+                <Text className="block text-sm font-semibold mb-2">价格(元) *</Text>
+                <View className="bg-gray-50 rounded-lg px-4 py-3">
+                  <Input
+                    className="bg-transparent w-full"
+                    type="digit"
+                    placeholder="0.00"
+                    value={productForm.price}
+                    onInput={(e) => setProductForm({ ...productForm, price: e.detail.value })}
+                  />
+                </View>
+              </View>
+
+              <View className="flex-1">
+                <Text className="block text-sm font-semibold mb-2">库存 *</Text>
+                <View className="bg-gray-50 rounded-lg px-4 py-3">
+                  <Input
+                    className="bg-transparent w-full"
+                    type="number"
+                    placeholder="0"
+                    value={productForm.stock}
+                    onInput={(e) => setProductForm({ ...productForm, stock: e.detail.value })}
+                  />
+                </View>
+              </View>
+            </View>
+
+            <View>
+              <Text className="block text-sm font-semibold mb-2">分类</Text>
+              <View className="bg-gray-50 rounded-lg px-4 py-3">
+                <Input
+                  className="bg-transparent w-full"
+                  placeholder="如：主食、小吃、饮料"
+                  value={productForm.category}
+                  onInput={(e) => setProductForm({ ...productForm, category: e.detail.value })}
+                />
+              </View>
+            </View>
+
+            <View>
+              <Text className="block text-sm font-semibold mb-2">描述</Text>
+              <View className="bg-gray-50 rounded-lg px-4 py-3">
+                <Input
+                  className="bg-transparent w-full"
+                  placeholder="商品描述（可选）"
+                  value={productForm.description}
+                  onInput={(e) => setProductForm({ ...productForm, description: e.detail.value })}
+                />
+              </View>
+            </View>
+          </View>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAddProductDialog(false)}>
+              取消
+            </Button>
+            <Button onClick={handleAddProduct} disabled={loading}>
+              {loading ? '添加中...' : '添加'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 编辑商品弹窗 */}
+      <Dialog open={editProductDialog} onOpenChange={setEditProductDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <Text className="text-lg font-bold">编辑商品</Text>
+          </DialogHeader>
+
+          <View className="space-y-4 py-4">
+            <View>
+              <Text className="block text-sm font-semibold mb-2">商品名称 *</Text>
+              <View className="bg-gray-50 rounded-lg px-4 py-3">
+                <Input
+                  className="bg-transparent w-full"
+                  placeholder="请输入商品名称"
+                  value={editForm.name}
+                  onInput={(e) => setEditForm({ ...editForm, name: e.detail.value })}
+                />
+              </View>
+            </View>
+
+            <View className="flex gap-3">
+              <View className="flex-1">
+                <Text className="block text-sm font-semibold mb-2">价格(元) *</Text>
+                <View className="bg-gray-50 rounded-lg px-4 py-3">
+                  <Input
+                    className="bg-transparent w-full"
+                    type="digit"
+                    placeholder="0.00"
+                    value={editForm.price}
+                    onInput={(e) => setEditForm({ ...editForm, price: e.detail.value })}
+                  />
+                </View>
+              </View>
+
+              <View className="flex-1">
+                <Text className="block text-sm font-semibold mb-2">库存 *</Text>
+                <View className="bg-gray-50 rounded-lg px-4 py-3">
+                  <Input
+                    className="bg-transparent w-full"
+                    type="number"
+                    placeholder="0"
+                    value={editForm.stock}
+                    onInput={(e) => setEditForm({ ...editForm, stock: e.detail.value })}
+                  />
+                </View>
+              </View>
+            </View>
+
+            <View>
+              <Text className="block text-sm font-semibold mb-2">分类</Text>
+              <View className="bg-gray-50 rounded-lg px-4 py-3">
+                <Input
+                  className="bg-transparent w-full"
+                  placeholder="如：主食、小吃、饮料"
+                  value={editForm.category}
+                  onInput={(e) => setEditForm({ ...editForm, category: e.detail.value })}
+                />
+              </View>
+            </View>
+
+            <View>
+              <Text className="block text-sm font-semibold mb-2">描述</Text>
+              <View className="bg-gray-50 rounded-lg px-4 py-3">
+                <Input
+                  className="bg-transparent w-full"
+                  placeholder="商品描述（可选）"
+                  value={editForm.description}
+                  onInput={(e) => setEditForm({ ...editForm, description: e.detail.value })}
+                />
+              </View>
+            </View>
+          </View>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditProductDialog(false)}>
+              取消
+            </Button>
+            <Button onClick={handleEditProduct} disabled={loading}>
+              {loading ? '保存中...' : '保存'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* 创建子账号弹窗 */}
       <Dialog open={createAccountDialog} onOpenChange={setCreateAccountDialog}>
