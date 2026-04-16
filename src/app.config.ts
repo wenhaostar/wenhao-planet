@@ -26,6 +26,7 @@ export default defineAppConfig({
     'pages/merchant/orders/orders',
     'pages/merchant/manage/manage',
     'pages/merchant/dashboard/dashboard',
+    'pages/merchant/notifications/notifications',
   ],
   window: {
     backgroundTextStyle: 'light',

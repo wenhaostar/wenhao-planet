@@ -213,6 +213,26 @@ export const notifications = pgTable(
 	]
 );
 
+// 商家消息通知表
+export const merchantNotifications = pgTable(
+	"merchant_notifications",
+	{
+		id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+		merchant_id: varchar("merchant_id", { length: 36 }).notNull(),
+		title: varchar("title", { length: 100 }).notNull(),
+		content: text("content").notNull(),
+		type: varchar("type", { length: 20 }).notNull(), // order, system
+		is_read: boolean("is_read").default(false).notNull(),
+		related_id: varchar("related_id", { length: 36 }), // 关联的订单ID等
+		created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+	},
+	(table) => [
+		index("merchant_notifications_merchant_id_idx").on(table.merchant_id),
+		index("merchant_notifications_is_read_idx").on(table.is_read),
+		index("merchant_notifications_created_at_idx").on(table.created_at),
+	]
+);
+
 // 服务订单表（代收发快递、外卖代取）
 export const serviceOrders = pgTable(
 	"service_orders",

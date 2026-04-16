@@ -74,6 +74,15 @@ export class DashboardService {
       .order('created_at', { ascending: false })
       .limit(10)
 
+    // 待处理订单数量
+    const { data: pendingOrders } = await client
+      .from('orders')
+      .select('id')
+      .eq('merchant_id', merchant_id)
+      .in('status', ['pending', 'paid_confirm'])
+
+    const pendingCount = pendingOrders?.length || 0
+
     return {
       code: 200,
       data: {
@@ -95,6 +104,7 @@ export class DashboardService {
           revenue: monthRevenue.toFixed(2),
           orders: monthOrders?.length || 0
         },
+        pendingCount,
         topProducts: (topProducts || []).map(p => ({
           id: p.product_id,
           name: p.product_name,

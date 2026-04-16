@@ -6,6 +6,7 @@ import { ProductsModule } from './products/products.module';
 import { OrdersModule } from './orders/orders.module';
 import { AddressesModule } from './addresses/addresses.module';
 import { MerchantModule } from './merchant/merchant.module';
+import { MerchantNotificationModule } from './merchant-notification/merchant-notification.module';
 import { UploadModule } from './upload/upload.module';
 import { BalanceModule } from './balance/balance.module';
 import { CouponModule } from './coupon/coupon.module';
@@ -26,6 +27,7 @@ import { SuggestionsModule } from './suggestions/suggestions.module';
     OrdersModule,
     AddressesModule,
     MerchantModule,
+    MerchantNotificationModule,
     UploadModule,
     BalanceModule,
     CouponModule,

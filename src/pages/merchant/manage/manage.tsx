@@ -73,6 +73,10 @@ export default function MerchantManage() {
   const [categoryFilter, setCategoryFilter] = useState('all')
   const [allCategories, setAllCategories] = useState<string[]>([])
 
+  // 批量选择
+  const [batchMode, setBatchMode] = useState(false)
+  const [selectedProducts, setSelectedProducts] = useState<Set<string>>(new Set())
+
   // 创建子账号弹窗
   const [createAccountDialog, setCreateAccountDialog] = useState(false)
   const [newAccount, setNewAccount] = useState({ username: '', password: '', name: '' })
@@ -394,6 +398,59 @@ export default function MerchantManage() {
     }
   }
 
+  // 批量上下架
+  const batchToggleStatus = async (action: 'activate' | 'deactivate') => {
+    if (!merchantInfo || selectedProducts.size === 0) return
+    try {
+      setLoading(true)
+      for (const productId of selectedProducts) {
+        const product = products.find(p => p.id === productId)
+        if (product) {
+          await Network.request({
+            url: `/api/merchant/products/${productId}/status`,
+            method: 'PUT',
+            data: {
+              merchantId: merchantInfo.id,
+              isActive: action === 'activate'
+            }
+          })
+        }
+      }
+      Taro.showToast({
+        title: action === 'activate' ? '批量上架成功' : '批量下架成功',
+        icon: 'success'
+      })
+      setSelectedProducts(new Set())
+      setBatchMode(false)
+      setRefreshKey(prev => prev + 1)
+    } catch (error) {
+      console.error('批量操作失败:', error)
+      Taro.showToast({ title: '操作失败', icon: 'none' })
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  // 切换选择
+  const toggleSelect = (productId: string) => {
+    const newSelected = new Set(selectedProducts)
+    if (newSelected.has(productId)) {
+      newSelected.delete(productId)
+    } else {
+      newSelected.add(productId)
+    }
+    setSelectedProducts(newSelected)
+  }
+
+  // 全选/取消全选
+  const toggleSelectAll = () => {
+    if (selectedProducts.size === getFilteredProducts().length) {
+      setSelectedProducts(new Set())
+    } else {
+      setSelectedProducts(new Set(getFilteredProducts().map(p => p.id)))
+    }
+  }
+
   // 新增商品
   const handleAddProduct = async () => {
     if (!merchantInfo) return
@@ -688,7 +745,7 @@ export default function MerchantManage() {
       {activeTab === 'products' && (
         <View className="px-4 mt-4 mb-20">
           {/* 库存预警提示 */}
-          {getLowStockCount() > 0 && (
+          {getLowStockCount() > 0 && !batchMode && (
             <Card className="mb-4 border-orange-400 bg-orange-50">
               <CardContent className="p-3">
                 <View className="flex items-center gap-2">
@@ -701,36 +758,91 @@ export default function MerchantManage() {
             </Card>
           )}
 
-          {/* 搜索和筛选 */}
-          <View className="flex gap-2 mb-4">
-            <View className="flex-1 bg-gray-100 rounded-lg px-3 py-2 flex items-center">
-              <Search size={16} color="#9ca3af" />
-              <Input
-                className="flex-1 ml-2 bg-transparent"
-                placeholder="搜索商品名称"
-                value={searchKeyword}
-                onInput={(e) => setSearchKeyword(e.detail.value)}
-              />
+          {/* 批量操作栏 */}
+          {batchMode ? (
+            <View className="bg-white rounded-lg p-3 mb-4 shadow-sm">
+              <View className="flex items-center justify-between mb-3">
+                <View className="flex items-center gap-2">
+                  <View
+                    className={`w-5 h-5 rounded border ${selectedProducts.size === getFilteredProducts().length ? 'bg-red-600 border-red-600' : 'border-gray-300'}`}
+                    onClick={toggleSelectAll}
+                  >
+                    {selectedProducts.size === getFilteredProducts().length && (
+                      <Text className="text-white text-xs text-center">✓</Text>
+                    )}
+                  </View>
+                  <Text className="text-sm">已选择 {selectedProducts.size} 个商品</Text>
+                </View>
+                <View className="flex gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setBatchMode(false)
+                      setSelectedProducts(new Set())
+                    }}
+                  >
+                    取消
+                  </Button>
+                </View>
+              </View>
+              {selectedProducts.size > 0 && (
+                <View className="flex gap-2">
+                  <Button
+                    size="sm"
+                    className="flex-1 bg-green-600"
+                    onClick={() => batchToggleStatus('activate')}
+                  >
+                    批量上架
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="flex-1"
+                    onClick={() => batchToggleStatus('deactivate')}
+                  >
+                    批量下架
+                  </Button>
+                </View>
+              )}
             </View>
-            <View 
-              className={`px-3 py-2 rounded-lg ${categoryFilter !== 'all' ? 'bg-red-600 text-white' : 'bg-gray-100 text-gray-600'}`}
-              onClick={() => {
-                // 切换分类筛选
-                if (allCategories.length > 0) {
-                  const currentIndex = allCategories.indexOf(categoryFilter)
-                  if (currentIndex === allCategories.length - 1) {
-                    setCategoryFilter('all')
-                  } else {
-                    setCategoryFilter(allCategories[currentIndex + 1] || allCategories[0])
+          ) : (
+            <View className="flex gap-2 mb-4">
+              <View className="flex-1 bg-gray-100 rounded-lg px-3 py-2 flex items-center">
+                <Search size={16} color="#9ca3af" />
+                <Input
+                  className="flex-1 ml-2 bg-transparent"
+                  placeholder="搜索商品名称"
+                  value={searchKeyword}
+                  onInput={(e) => setSearchKeyword(e.detail.value)}
+                />
+              </View>
+              <View
+                className={`px-3 py-2 rounded-lg ${categoryFilter !== 'all' ? 'bg-red-600 text-white' : 'bg-gray-100 text-gray-600'}`}
+                onClick={() => {
+                  // 切换分类筛选
+                  if (allCategories.length > 0) {
+                    const currentIndex = allCategories.indexOf(categoryFilter)
+                    if (currentIndex === allCategories.length - 1) {
+                      setCategoryFilter('all')
+                    } else {
+                      setCategoryFilter(allCategories[currentIndex + 1] || allCategories[0])
+                    }
                   }
-                }
-              }}
-            >
-              <Text className={`text-sm ${categoryFilter !== 'all' ? 'text-white' : ''}`}>
-                {categoryFilter === 'all' ? '分类' : categoryFilter}
-              </Text>
+                }}
+              >
+                <Text className={`text-sm ${categoryFilter !== 'all' ? 'text-white' : ''}`}>
+                  {categoryFilter === 'all' ? '分类' : categoryFilter}
+                </Text>
+              </View>
+              <View
+                className="px-3 py-2 rounded-lg bg-gray-100 text-gray-600"
+                onClick={() => setBatchMode(true)}
+              >
+                <Text className="text-sm">多选</Text>
+              </View>
             </View>
-          </View>
+          )}
 
           {/* 商品统计 */}
           <View className="flex justify-between text-sm text-gray-500 mb-3">
@@ -739,23 +851,35 @@ export default function MerchantManage() {
           </View>
 
           {/* 新增商品按钮 */}
-          <Button className="w-full mb-4" onClick={() => setAddProductDialog(true)}>
-            <Plus size={16} color="#fff" className="mr-1" />
-            新增商品
-          </Button>
+          {!batchMode && (
+            <Button className="w-full mb-4" onClick={() => setAddProductDialog(true)}>
+              <Plus size={16} color="#fff" className="mr-1" />
+              新增商品
+            </Button>
+          )}
 	
           {getFilteredProducts().map((product) => (
             <Card key={product.id} className={`mb-3 ${product.stock <= 5 && product.is_active ? 'border-orange-300' : ''}`}>
               <CardContent className="p-4">
                 <View className="flex items-center gap-3">
+                  {batchMode ? (
+                    <View
+                      className={`w-5 h-5 rounded border flex-shrink-0 ${selectedProducts.has(product.id) ? 'bg-red-600 border-red-600' : 'border-gray-300'}`}
+                      onClick={() => toggleSelect(product.id)}
+                    >
+                      {selectedProducts.has(product.id) && (
+                        <Text className="text-white text-xs text-center">✓</Text>
+                      )}
+                    </View>
+                  ) : null}
                   {product.images?.[0] ? (
                     <Image
                       src={product.images[0]}
-                      className="w-16 h-16 rounded-lg"
+                      className={`rounded-lg ${batchMode ? 'w-14 h-14' : 'w-16 h-16'}`}
                       mode="aspectFill"
                     />
                   ) : (
-                    <View className="w-16 h-16 rounded-lg bg-gray-200 flex items-center justify-center">
+                    <View className={`rounded-lg bg-gray-200 flex items-center justify-center ${batchMode ? 'w-14 h-14' : 'w-16 h-16'}`}>
                       <Package size={24} color="#9ca3af" />
                     </View>
                   )}
@@ -783,21 +907,22 @@ export default function MerchantManage() {
                 </View>
 
                 {/* 操作按钮 */}
-                <View className="flex items-center justify-between mt-3 pt-3 border-t border-gray-100">
-                  {/* 上下架开关 */}
-                  <View
-                    className="flex flex-col items-center"
-                    onClick={() => toggleProductStatus(product)}
-                  >
-                    {product.is_active ? (
-                      <ToggleRight size={32} color="#22c55e" />
-                    ) : (
-                      <ToggleLeft size={32} color="#9ca3af" />
-                    )}
-                    <Text className={`text-xs mt-1 ${product.is_active ? 'text-green-600' : 'text-gray-500'}`}>
-                      {product.is_active ? '已上架' : '已下架'}
-                    </Text>
-                  </View>
+                {!batchMode && (
+                  <View className="flex items-center justify-between mt-3 pt-3 border-t border-gray-100">
+                    {/* 上下架开关 */}
+                    <View
+                      className="flex flex-col items-center"
+                      onClick={() => toggleProductStatus(product)}
+                    >
+                      {product.is_active ? (
+                        <ToggleRight size={32} color="#22c55e" />
+                      ) : (
+                        <ToggleLeft size={32} color="#9ca3af" />
+                      )}
+                      <Text className={`text-xs mt-1 ${product.is_active ? 'text-green-600' : 'text-gray-500'}`}>
+                        {product.is_active ? '已上架' : '已下架'}
+                      </Text>
+                    </View>
 
                   {/* 编辑按钮 */}
                   <View
@@ -816,7 +941,8 @@ export default function MerchantManage() {
                     <Trash2 size={24} color="#ef4444" />
                     <Text className="text-xs mt-1 text-red-500">删除</Text>
                   </View>
-                </View>
+                  </View>
+                )}
               </CardContent>
             </Card>
           ))}

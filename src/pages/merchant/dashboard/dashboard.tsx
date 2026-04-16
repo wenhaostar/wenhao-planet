@@ -1,9 +1,10 @@
 import { View, Text } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useState, useEffect } from 'react'
-import { TrendingUp, TrendingDown, DollarSign, ShoppingBag, Star, Package, Clock, ArrowUpRight, ArrowDownRight } from 'lucide-react-taro'
+import { TrendingUp, TrendingDown, DollarSign, ShoppingBag, Star, Package, Clock, ArrowUpRight, ArrowDownRight, Plus, ClipboardList, QrCode, Settings, CircleAlert } from 'lucide-react-taro'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Button } from '@/components/ui/button'
 import { Network } from '@/network'
 
 interface DashboardStats {
@@ -25,6 +26,7 @@ interface DashboardStats {
     revenue: string
     orders: number
   }
+  pendingCount: number
   topProducts: Array<{
     id: string
     name: string
@@ -111,6 +113,79 @@ export default function Dashboard() {
 
   return (
     <View className="min-h-screen bg-gray-50">
+      {/* 待处理订单提醒 */}
+      {stats.pendingCount > 0 && (
+        <Card className="mx-4 mt-4 bg-gradient-to-r from-orange-500 to-orange-600">
+          <CardContent className="p-4">
+            <View className="flex items-center justify-between">
+              <View className="flex items-center gap-3">
+                <View className="w-10 h-10 rounded-full bg-white bg-opacity-20 flex items-center justify-center">
+                  <CircleAlert size={24} color="#fff" />
+                </View>
+                <View>
+                  <Text className="text-white font-semibold">有待处理订单</Text>
+                  <Text className="text-white text-opacity-80 text-sm mt-1">
+                    {stats.pendingCount} 个订单待确认
+                  </Text>
+                </View>
+              </View>
+              <Button
+                size="sm"
+                className="bg-white text-orange-600"
+                onClick={() => Taro.navigateTo({ url: '/pages/merchant/orders/orders?status=pending' })}
+              >
+                去处理
+              </Button>
+            </View>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* 快捷操作 */}
+      <Card className="mx-4 mt-4">
+        <CardContent className="p-4">
+          <Text className="font-semibold mb-4">快捷操作</Text>
+          <View className="flex justify-around">
+            <View
+              className="flex flex-col items-center"
+              onClick={() => Taro.navigateTo({ url: '/pages/merchant/manage/manage' })}
+            >
+              <View className="w-12 h-12 rounded-full bg-blue-100 flex items-center justify-center mb-2">
+                <Plus size={24} color="#3b82f6" />
+              </View>
+              <Text className="text-xs text-gray-600">添加商品</Text>
+            </View>
+            <View
+              className="flex flex-col items-center"
+              onClick={() => Taro.navigateTo({ url: '/pages/merchant/orders/orders' })}
+            >
+              <View className="w-12 h-12 rounded-full bg-red-100 flex items-center justify-center mb-2">
+                <ClipboardList size={24} color="#dc2626" />
+              </View>
+              <Text className="text-xs text-gray-600">处理订单</Text>
+            </View>
+            <View
+              className="flex flex-col items-center"
+              onClick={() => Taro.navigateTo({ url: '/pages/merchant/manage/manage' })}
+            >
+              <View className="w-12 h-12 rounded-full bg-green-100 flex items-center justify-center mb-2">
+                <QrCode size={24} color="#22c55e" />
+              </View>
+              <Text className="text-xs text-gray-600">收款码</Text>
+            </View>
+            <View
+              className="flex flex-col items-center"
+              onClick={() => Taro.navigateTo({ url: '/pages/merchant/manage/manage' })}
+            >
+              <View className="w-12 h-12 rounded-full bg-purple-100 flex items-center justify-center mb-2">
+                <Settings size={24} color="#8b5cf6" />
+              </View>
+              <Text className="text-xs text-gray-600">店铺设置</Text>
+            </View>
+          </View>
+        </CardContent>
+      </Card>
+
       {/* 今日概览卡片 */}
       <Card className="mx-4 mt-4 bg-gradient-to-r from-red-500 to-red-600">
         <CardContent className="p-4">
