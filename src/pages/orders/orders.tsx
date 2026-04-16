@@ -25,6 +25,7 @@ interface Order {
 
 const statusConfig: Record<string, { label: string; variant: 'default' | 'secondary' | 'destructive' | 'outline'; color: string }> = {
   pending: { label: '待支付', variant: 'secondary', color: '#f59e0b' },
+  paid_confirm: { label: '待确认', variant: 'outline', color: '#8b5cf6' },
   paid: { label: '已支付', variant: 'default', color: '#3b82f6' },
   shipped: { label: '已发货', variant: 'outline', color: '#8b5cf6' },
   completed: { label: '已完成', variant: 'default', color: '#22c55e' },
@@ -39,6 +40,7 @@ export default function Orders() {
   const [currentStatus, setCurrentStatus] = useState<string>('all')
   const [orderStats, setOrderStats] = useState({
     pending: 0,
+    paid_confirm: 0,
     paid: 0,
     completed: 0,
     cancelled: 0
@@ -80,6 +82,7 @@ export default function Orders() {
         // 计算订单统计
         const stats = {
           pending: res.data.data.filter((o: Order) => o.status === 'pending').length,
+          paid_confirm: res.data.data.filter((o: Order) => o.status === 'paid_confirm').length,
           paid: res.data.data.filter((o: Order) => o.status === 'paid').length,
           completed: res.data.data.filter((o: Order) => o.status === 'completed').length,
           cancelled: res.data.data.filter((o: Order) => o.status === 'cancelled').length,
@@ -190,6 +193,14 @@ export default function Orders() {
                 </View>
               )}
             </TabsTrigger>
+            <TabsTrigger value="paid_confirm">
+              待确认
+              {orderStats.paid_confirm > 0 && (
+                <View className="ml-1 px-2 py-1 bg-purple-600 text-white rounded-full text-xs">
+                  {orderStats.paid_confirm}
+                </View>
+              )}
+            </TabsTrigger>
             <TabsTrigger value="paid">
               已支付
               {orderStats.paid > 0 && (
@@ -268,6 +279,13 @@ export default function Orders() {
                       </View>
                     ))}
                   </View>
+
+                  {/* 支付截图提示 */}
+                  {order.status === 'paid_confirm' && order.payment_screenshots && order.payment_screenshots.length > 0 && (
+                    <View className="flex items-center gap-2 mb-3 p-2 bg-purple-50 rounded-lg">
+                      <Text className="text-xs text-purple-700">已上传支付凭证，等待商家确认</Text>
+                    </View>
+                  )}
 
                   {/* 订单底部 */}
                   <View className="flex items-center justify-between pt-3 border-t border-gray-100">

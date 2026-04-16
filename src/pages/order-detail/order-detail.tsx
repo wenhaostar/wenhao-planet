@@ -47,6 +47,7 @@ interface Order {
 
 const statusSteps = [
   { key: 'pending', label: '待支付', icon: Clock },
+  { key: 'paid_confirm', label: '待确认', icon: CircleAlert },
   { key: 'paid', label: '已支付', icon: CircleCheck },
   { key: 'shipped', label: '已发货', icon: Truck },
   { key: 'completed', label: '已完成', icon: Package },
@@ -54,7 +55,8 @@ const statusSteps = [
 
 const statusMap: Record<string, { label: string; color: string; desc: string }> = {
   pending: { label: '待支付', color: '#f59e0b', desc: '请尽快完成支付' },
-  paid: { label: '已支付', color: '#22c55e', desc: '等待商家发货' },
+  paid_confirm: { label: '待确认', color: '#8b5cf6', desc: '支付凭证已提交，等待商家确认' },
+  paid: { label: '已支付', color: '#22c55e', desc: '商家已确认，等待发货' },
   shipped: { label: '已发货', color: '#3b82f6', desc: '商品正在配送中' },
   completed: { label: '已完成', color: '#22c55e', desc: '订单已完成' },
   cancelled: { label: '已取消', color: '#ef4444', desc: '订单已取消' },
