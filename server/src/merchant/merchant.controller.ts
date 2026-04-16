@@ -67,6 +67,34 @@ export class MerchantController {
     }
   }
 
+  // 更新店铺设置
+  @Put('settings')
+  async updateSettings(
+    @Body() body: { merchantId: string; name?: string; description?: string; phone?: string }
+  ) {
+    try {
+      const data = await this.merchantService.updateSettings(
+        body.merchantId,
+        {
+          name: body.name,
+          description: body.description,
+          phone: body.phone
+        }
+      );
+      return {
+        code: 200,
+        msg: 'success',
+        data,
+      };
+    } catch (error: any) {
+      return {
+        code: 400,
+        msg: error.message,
+        data: null,
+      };
+    }
+  }
+
   // 创建子账号
   @Post('sub-account')
   async createSubAccount(

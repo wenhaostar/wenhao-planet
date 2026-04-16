@@ -1,12 +1,13 @@
 import { View, Text, Image } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useState, useEffect, useCallback } from 'react'
-import { ClipboardList, Wallet, LogOut, RefreshCw, Clock, CircleCheck } from 'lucide-react-taro'
+import { ClipboardList, Wallet, LogOut, RefreshCw, Clock, CircleCheck, Search } from 'lucide-react-taro'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Input } from '@/components/ui/input'
 import { Network } from '@/network'
 
 interface Order {
@@ -56,6 +57,10 @@ export default function MerchantOrders() {
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   
+  // 搜索和时间筛选
+  const [searchKeyword, setSearchKeyword] = useState('')
+  const [dateFilter, setDateFilter] = useState<'today' | 'week' | 'month' | 'all'>('all')
+
   // 统计数据
   const [orderStats, setOrderStats] = useState({
     total: 0,
@@ -153,6 +158,85 @@ export default function MerchantOrders() {
     } finally {
       setLoading(false)
       setRefreshing(false)
+    }
+  }
+
+  // 获取日期范围
+  const getDateRange = () => {
+    const now = new Date()
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+    
+    switch (dateFilter) {
+      case 'today':
+        return { start: today, end: new Date(today.getTime() + 24 * 60 * 60 * 1000) }
+      case 'week':
+        return { start: new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000), end: today }
+      case 'month':
+        return { start: new Date(today.getTime() - 30 * 24 * 60 * 60 * 1000), end: today }
+      default:
+        return null
+    }
+  }
+
+  // 筛选后的订单列表
+  const getFilteredOrders = () => {
+    return orders.filter(order => {
+      // 搜索过滤（订单号）
+      if (searchKeyword && !order.order_no.toLowerCase().includes(searchKeyword.toLowerCase())) {
+        return false
+      }
+      // 状态过滤
+      if (statusFilter !== 'all') {
+        if (statusFilter === 'pending' && order.status !== 'pending' && order.status !== 'paid_confirm') {
+          return false
+        }
+        if (statusFilter === 'paid' && order.status !== 'paid' && order.status !== 'shipped' && order.status !== 'completed') {
+          return false
+        }
+      }
+      // 日期过滤
+      const dateRange = getDateRange()
+      if (dateRange) {
+        const orderDate = new Date(order.created_at)
+        if (orderDate < dateRange.start || orderDate >= dateRange.end) {
+          return false
+        }
+      }
+      return true
+    })
+  }
+
+  // 筛选后的充值记录
+  const getFilteredRecharges = () => {
+    return recharges.filter(recharge => {
+      // 搜索过滤
+      if (searchKeyword && !recharge.id.toLowerCase().includes(searchKeyword.toLowerCase())) {
+        return false
+      }
+      // 状态过滤
+      if (statusFilter !== 'all' && recharge.status !== statusFilter) {
+        return false
+      }
+      // 日期过滤
+      const dateRange = getDateRange()
+      if (dateRange) {
+        const rechargeDate = new Date(recharge.created_at)
+        if (rechargeDate < dateRange.start || rechargeDate >= dateRange.end) {
+          return false
+        }
+      }
+      return true
+    })
+  }
+
+  // 获取筛选后的统计
+  const getFilteredStats = () => {
+    const filteredOrders = getFilteredOrders()
+    return {
+      total: filteredOrders.length,
+      pending: filteredOrders.filter((o: Order) => o.status === 'pending' || o.status === 'paid_confirm').length,
+      paid: filteredOrders.filter((o: Order) => o.status === 'paid').length,
+      totalAmount: filteredOrders.reduce((sum: number, o: Order) => sum + parseFloat(o.total_amount), 0)
     }
   }
 
@@ -381,6 +465,60 @@ export default function MerchantOrders() {
         </Tabs>
       </View>
 
+      {/* 搜索和日期筛选 */}
+      <View className="bg-white px-4 py-2 border-b border-gray-100">
+        {/* 搜索框 */}
+        <View className="flex items-center gap-2 mb-2">
+          <View className="flex-1 bg-gray-100 rounded-lg px-3 py-2 flex items-center">
+            <Search size={16} color="#9ca3af" />
+            <Input
+              className="flex-1 ml-2 bg-transparent"
+              placeholder="搜索订单号"
+              value={searchKeyword}
+              onInput={(e) => setSearchKeyword(e.detail.value)}
+            />
+          </View>
+        </View>
+        
+        {/* 日期筛选 */}
+        <View className="flex gap-2">
+          <View
+            className={`px-3 py-1 rounded-full text-xs ${dateFilter === 'all' ? 'bg-red-600 text-white' : 'bg-gray-100 text-gray-600'}`}
+            onClick={() => setDateFilter('all')}
+          >
+            <Text className={dateFilter === 'all' ? 'text-white' : ''}>全部</Text>
+          </View>
+          <View
+            className={`px-3 py-1 rounded-full text-xs ${dateFilter === 'today' ? 'bg-red-600 text-white' : 'bg-gray-100 text-gray-600'}`}
+            onClick={() => setDateFilter('today')}
+          >
+            <Text className={dateFilter === 'today' ? 'text-white' : ''}>今日</Text>
+          </View>
+          <View
+            className={`px-3 py-1 rounded-full text-xs ${dateFilter === 'week' ? 'bg-red-600 text-white' : 'bg-gray-100 text-gray-600'}`}
+            onClick={() => setDateFilter('week')}
+          >
+            <Text className={dateFilter === 'week' ? 'text-white' : ''}>近7天</Text>
+          </View>
+          <View
+            className={`px-3 py-1 rounded-full text-xs ${dateFilter === 'month' ? 'bg-red-600 text-white' : 'bg-gray-100 text-gray-600'}`}
+            onClick={() => setDateFilter('month')}
+          >
+            <Text className={dateFilter === 'month' ? 'text-white' : ''}>近30天</Text>
+          </View>
+        </View>
+      </View>
+
+      {/* 筛选结果统计 */}
+      {activeTab === 'orders' && (
+        <View className="bg-gray-50 px-4 py-2 border-b border-gray-100">
+          <Text className="text-xs text-gray-500">
+            共 {getFilteredOrders().length} 个订单，金额 ¥{getFilteredStats().totalAmount.toFixed(2)}
+            {dateFilter !== 'all' && `（${dateFilter === 'today' ? '今日' : dateFilter === 'week' ? '近7天' : '近30天'}）`}
+          </Text>
+        </View>
+      )}
+
       {/* 刷新提示 */}
       {refreshing && (
         <View className="flex items-center justify-center py-2 bg-gray-100">
@@ -394,13 +532,13 @@ export default function MerchantOrders() {
           {/* 订单列表 */}
           {activeTab === 'orders' && (
             <View className="p-4 space-y-3">
-              {orders.length === 0 ? (
+              {getFilteredOrders().length === 0 ? (
                 <View className="flex flex-col items-center justify-center py-20">
                   <ClipboardList size={64} color="#d1d5db" />
                   <Text className="block text-gray-500 mt-4">暂无订单</Text>
                 </View>
               ) : (
-                orders.map((order) => (
+                getFilteredOrders().map((order) => (
                   <Card key={order.id}>
                     <CardContent className="p-4">
                       <View className="flex items-center justify-between mb-2">
@@ -472,13 +610,13 @@ export default function MerchantOrders() {
           {/* 充值记录列表 */}
           {activeTab === 'recharges' && (
             <View className="p-4 space-y-3">
-              {recharges.length === 0 ? (
+              {getFilteredRecharges().length === 0 ? (
                 <View className="flex flex-col items-center justify-center py-20">
                   <Wallet size={64} color="#d1d5db" />
                   <Text className="block text-gray-500 mt-4">暂无充值记录</Text>
                 </View>
               ) : (
-                recharges.map((record) => (
+                getFilteredRecharges().map((record) => (
                   <Card key={record.id}>
                     <CardContent className="p-4">
                       <View className="flex items-center justify-between mb-2">

@@ -76,6 +76,32 @@ export class MerchantService {
     return data;
   }
 
+  // 更新店铺设置
+  async updateSettings(merchantId: string, settings: { name?: string; description?: string; phone?: string }) {
+    const client = getSupabaseClient();
+
+    const updateData: any = {
+      updated_at: new Date().toISOString()
+    };
+    
+    if (settings.name) updateData.name = settings.name;
+    if (settings.description !== undefined) updateData.description = settings.description;
+    if (settings.phone !== undefined) updateData.phone = settings.phone;
+
+    const { data, error } = await client
+      .from('merchants')
+      .update(updateData)
+      .eq('id', merchantId)
+      .select()
+      .single();
+
+    if (error) {
+      throw new Error(`更新店铺设置失败: ${error.message}`);
+    }
+
+    return data;
+  }
+
   // 创建子账号（仅母账号可操作）
   async createSubAccount(merchantId: string, username: string, password: string, name: string) {
     const client = getSupabaseClient();

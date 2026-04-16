@@ -1,7 +1,7 @@
 import { View, Text, Image } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useState, useEffect } from 'react'
-import { Package, DollarSign, Users, LogOut, Plus, ToggleLeft, ToggleRight, Trash2, Eye, ChartBarBig, Pencil, QrCode, Upload } from 'lucide-react-taro'
+import { Package, DollarSign, Users, LogOut, Plus, ToggleLeft, ToggleRight, Trash2, Eye, ChartBarBig, Pencil, QrCode, Upload, X, Search, CircleAlert, Settings } from 'lucide-react-taro'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -47,11 +47,12 @@ interface ProductFormData {
   stock: string
   category: string
   description: string
+  images: string[]
 }
 
 export default function MerchantManage() {
   const [merchantInfo, setMerchantInfo] = useState<MerchantInfo | null>(null)
-  const [activeTab, setActiveTab] = useState<'products' | 'revenue' | 'accounts' | 'payment'>('products')
+  const [activeTab, setActiveTab] = useState<'products' | 'revenue' | 'accounts' | 'payment' | 'settings'>('products')
   const [products, setProducts] = useState<Product[]>([])
   const [dailyRevenue, setDailyRevenue] = useState<DailyRevenue | null>(null)
   const [subAccounts, setSubAccounts] = useState<SubAccount[]>([])
@@ -59,6 +60,18 @@ export default function MerchantManage() {
   const [uploadingQr, setUploadingQr] = useState(false)
   const [loading, setLoading] = useState(false)
   const [refreshKey, setRefreshKey] = useState(0)
+
+  // 店铺设置
+  const [shopSettings, setShopSettings] = useState({
+    name: '',
+    description: '',
+    phone: ''
+  })
+
+  // 商品搜索和筛选
+  const [searchKeyword, setSearchKeyword] = useState('')
+  const [categoryFilter, setCategoryFilter] = useState('all')
+  const [allCategories, setAllCategories] = useState<string[]>([])
 
   // 创建子账号弹窗
   const [createAccountDialog, setCreateAccountDialog] = useState(false)
@@ -71,8 +84,10 @@ export default function MerchantManage() {
     price: '',
     stock: '',
     category: '',
-    description: ''
+    description: '',
+    images: []
   })
+  const [uploadingImage, setUploadingImage] = useState(false)
 
   // 编辑商品弹窗
   const [editProductDialog, setEditProductDialog] = useState(false)
@@ -82,8 +97,10 @@ export default function MerchantManage() {
     price: '',
     stock: '',
     category: '',
-    description: ''
+    description: '',
+    images: []
   })
+  const [uploadingEditImage, setUploadingEditImage] = useState(false)
 
   useEffect(() => {
     const merchant = Taro.getStorageSync('merchantInfo')
@@ -92,6 +109,12 @@ export default function MerchantManage() {
       return
     }
     setMerchantInfo(merchant)
+    // 初始化店铺设置
+    setShopSettings({
+      name: merchant.name || '',
+      description: merchant.description || '',
+      phone: merchant.phone || ''
+    })
   }, [])
 
   useEffect(() => {
@@ -105,6 +128,42 @@ export default function MerchantManage() {
     }
   }, [merchantInfo, refreshKey])
 
+  // 保存店铺设置
+  const saveShopSettings = async () => {
+    if (!merchantInfo) return
+    if (!shopSettings.name) {
+      Taro.showToast({ title: '请输入店铺名称', icon: 'none' })
+      return
+    }
+    try {
+      setLoading(true)
+      const res = await Network.request({
+        url: '/api/merchant/settings',
+        method: 'PUT',
+        data: {
+          merchantId: merchantInfo.id,
+          name: shopSettings.name,
+          description: shopSettings.description,
+          phone: shopSettings.phone
+        }
+      })
+      if (res.data?.code === 200) {
+        // 更新本地存储
+        const updatedMerchant = { ...merchantInfo, ...shopSettings }
+        Taro.setStorageSync('merchantInfo', updatedMerchant)
+        setMerchantInfo(updatedMerchant)
+        Taro.showToast({ title: '保存成功', icon: 'success' })
+      } else {
+        Taro.showToast({ title: res.data?.msg || '保存失败', icon: 'none' })
+      }
+    } catch (error) {
+      console.error('保存店铺设置失败:', error)
+      Taro.showToast({ title: '保存失败', icon: 'none' })
+    } finally {
+      setLoading(false)
+    }
+  }
+
   const loadProducts = async () => {
     if (!merchantInfo) return
     try {
@@ -114,11 +173,35 @@ export default function MerchantManage() {
         data: { merchantId: merchantInfo.id }
       })
       if (res.data?.code === 200) {
-        setProducts(res.data.data || [])
+        const productList = res.data.data || []
+        setProducts(productList)
+        // 提取所有分类
+        const categories = Array.from(new Set(productList.map((p: Product) => p.category || '默认'))) as string[]
+        setAllCategories(categories)
       }
     } catch (error) {
       console.error('加载商品失败:', error)
     }
+  }
+
+  // 筛选后的商品列表
+  const getFilteredProducts = () => {
+    return products.filter(product => {
+      // 搜索关键字过滤
+      if (searchKeyword && !product.name.toLowerCase().includes(searchKeyword.toLowerCase())) {
+        return false
+      }
+      // 分类过滤
+      if (categoryFilter !== 'all' && product.category !== categoryFilter) {
+        return false
+      }
+      return true
+    })
+  }
+
+  // 库存预警数量
+  const getLowStockCount = () => {
+    return products.filter(p => p.stock <= 5 && p.is_active).length
   }
 
   const loadDailyRevenue = async () => {
@@ -150,6 +233,64 @@ export default function MerchantManage() {
       }
     } catch (error) {
       console.error('加载子账号失败:', error)
+    }
+  }
+
+  // 上传商品图片
+  const uploadProductImage = async (type: 'add' | 'edit') => {
+    try {
+      const result = await Taro.chooseImage({
+        count: 1,
+        sizeType: ['compressed'],
+        sourceType: ['album', 'camera']
+      })
+      const tempFilePath = result.tempFilePaths[0]
+      console.log('选择的商品图片:', tempFilePath)
+
+      if (type === 'add') {
+        setUploadingImage(true)
+      } else {
+        setUploadingEditImage(true)
+      }
+
+      const uploadRes = await Network.uploadFile({
+        url: '/api/upload/image',
+        filePath: tempFilePath,
+        name: 'file'
+      })
+
+      console.log('上传商品图片响应:', uploadRes)
+
+      const data = typeof uploadRes.data === 'string' ? JSON.parse(uploadRes.data) : uploadRes.data
+      if (data.code === 200 && data.data?.url) {
+        if (type === 'add') {
+          const newImages = [...productForm.images, data.data.url]
+          setProductForm({ ...productForm, images: newImages })
+        } else {
+          const newImages = [...editForm.images, data.data.url]
+          setEditForm({ ...editForm, images: newImages })
+        }
+        Taro.showToast({ title: '图片上传成功', icon: 'success' })
+      } else {
+        throw new Error(data.msg || '上传失败')
+      }
+    } catch (error: any) {
+      console.error('上传商品图片失败:', error)
+      Taro.showToast({ title: error.message || '上传失败', icon: 'none' })
+    } finally {
+      setUploadingImage(false)
+      setUploadingEditImage(false)
+    }
+  }
+
+  // 删除商品图片
+  const removeProductImage = (index: number, type: 'add' | 'edit') => {
+    if (type === 'add') {
+      const newImages = productForm.images.filter((_, i) => i !== index)
+      setProductForm({ ...productForm, images: newImages })
+    } else {
+      const newImages = editForm.images.filter((_, i) => i !== index)
+      setEditForm({ ...editForm, images: newImages })
     }
   }
 
@@ -271,13 +412,14 @@ export default function MerchantManage() {
           price: parseFloat(productForm.price),
           stock: parseInt(productForm.stock),
           category: productForm.category || '默认',
-          description: productForm.description
+          description: productForm.description,
+          images: productForm.images
         }
       })
       if (res.data?.code === 200) {
         Taro.showToast({ title: '添加成功', icon: 'success' })
         setAddProductDialog(false)
-        setProductForm({ name: '', price: '', stock: '', category: '', description: '' })
+        setProductForm({ name: '', price: '', stock: '', category: '', description: '', images: [] })
         setRefreshKey(prev => prev + 1)
       } else {
         Taro.showToast({ title: res.data?.msg || '添加失败', icon: 'none' })
@@ -308,7 +450,8 @@ export default function MerchantManage() {
           price: parseFloat(editForm.price),
           stock: parseInt(editForm.stock),
           category: editForm.category || '默认',
-          description: editForm.description
+          description: editForm.description,
+          images: editForm.images
         }
       })
       if (res.data?.code === 200) {
@@ -366,7 +509,8 @@ export default function MerchantManage() {
       price: product.price.toString(),
       stock: product.stock.toString(),
       category: product.category || '',
-      description: product.description || ''
+      description: product.description || '',
+      images: product.images || []
     })
     setEditProductDialog(true)
   }
@@ -524,6 +668,12 @@ export default function MerchantManage() {
         >
           <Text>收款码</Text>
         </View>
+        <View
+          className={`flex-1 py-2 text-center rounded ${activeTab === 'settings' ? 'bg-red-600 text-white' : 'text-gray-600'}`}
+          onClick={() => setActiveTab('settings')}
+        >
+          <Text>设置</Text>
+        </View>
         {merchantInfo.account_type === 'master' && (
           <View
             className={`flex-1 py-2 text-center rounded ${activeTab === 'accounts' ? 'bg-red-600 text-white' : 'text-gray-600'}`}
@@ -537,14 +687,65 @@ export default function MerchantManage() {
       {/* 商品管理 */}
       {activeTab === 'products' && (
         <View className="px-4 mt-4 mb-20">
+          {/* 库存预警提示 */}
+          {getLowStockCount() > 0 && (
+            <Card className="mb-4 border-orange-400 bg-orange-50">
+              <CardContent className="p-3">
+                <View className="flex items-center gap-2">
+                  <CircleAlert size={20} color="#f59e0b" />
+                  <Text className="text-orange-700 font-medium">
+                    库存预警：有 {getLowStockCount()} 个商品库存不足（≤5件）
+                  </Text>
+                </View>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* 搜索和筛选 */}
+          <View className="flex gap-2 mb-4">
+            <View className="flex-1 bg-gray-100 rounded-lg px-3 py-2 flex items-center">
+              <Search size={16} color="#9ca3af" />
+              <Input
+                className="flex-1 ml-2 bg-transparent"
+                placeholder="搜索商品名称"
+                value={searchKeyword}
+                onInput={(e) => setSearchKeyword(e.detail.value)}
+              />
+            </View>
+            <View 
+              className={`px-3 py-2 rounded-lg ${categoryFilter !== 'all' ? 'bg-red-600 text-white' : 'bg-gray-100 text-gray-600'}`}
+              onClick={() => {
+                // 切换分类筛选
+                if (allCategories.length > 0) {
+                  const currentIndex = allCategories.indexOf(categoryFilter)
+                  if (currentIndex === allCategories.length - 1) {
+                    setCategoryFilter('all')
+                  } else {
+                    setCategoryFilter(allCategories[currentIndex + 1] || allCategories[0])
+                  }
+                }
+              }}
+            >
+              <Text className={`text-sm ${categoryFilter !== 'all' ? 'text-white' : ''}`}>
+                {categoryFilter === 'all' ? '分类' : categoryFilter}
+              </Text>
+            </View>
+          </View>
+
+          {/* 商品统计 */}
+          <View className="flex justify-between text-sm text-gray-500 mb-3">
+            <Text>共 {getFilteredProducts().length} 个商品</Text>
+            <Text>上架 {products.filter(p => p.is_active).length} / 下架 {products.filter(p => !p.is_active).length}</Text>
+          </View>
+
           {/* 新增商品按钮 */}
           <Button className="w-full mb-4" onClick={() => setAddProductDialog(true)}>
             <Plus size={16} color="#fff" className="mr-1" />
             新增商品
           </Button>
-
-          {products.map((product) => (
-            <Card key={product.id} className="mb-3">
+	
+          {getFilteredProducts().map((product) => (
+            <Card key={product.id} className={`mb-3 ${product.stock <= 5 && product.is_active ? 'border-orange-300' : ''}`}>
               <CardContent className="p-4">
                 <View className="flex items-center gap-3">
                   {product.images?.[0] ? (
@@ -560,12 +761,24 @@ export default function MerchantManage() {
                   )}
                   <View className="flex-1">
                     <Text className="font-semibold">{product.name}</Text>
-                    <Text className="block text-sm text-gray-500 mt-1">
-                      库存: {product.stock}
-                    </Text>
+                    <View className="flex items-center gap-2 mt-1">
+                      <Text className={`text-sm ${product.stock <= 5 && product.is_active ? 'text-orange-600 font-medium' : 'text-gray-500'}`}>
+                        库存: {product.stock}
+                      </Text>
+                      {product.stock <= 5 && product.is_active && (
+                        <View className="px-1 py-1 bg-orange-100 rounded">
+                          <Text className="text-xs text-orange-600">库存不足</Text>
+                        </View>
+                      )}
+                    </View>
                     <Text className="block text-red-600 font-bold mt-1">
                       ¥{product.price}
                     </Text>
+                    {product.category && (
+                      <Text className="block text-xs text-gray-400 mt-1">
+                        {product.category}
+                      </Text>
+                    )}
                   </View>
                 </View>
 
@@ -607,10 +820,12 @@ export default function MerchantManage() {
               </CardContent>
             </Card>
           ))}
-          {products.length === 0 && (
+          {getFilteredProducts().length === 0 && (
             <View className="text-center py-8">
               <Package size={48} className="mx-auto mb-4" color="#9ca3af" />
-              <Text className="text-gray-400">暂无商品，点击上方按钮添加</Text>
+              <Text className="text-gray-400">
+                {products.length === 0 ? '暂无商品，点击上方按钮添加' : '未找到匹配的商品'}
+              </Text>
             </View>
           )}
         </View>
@@ -713,6 +928,102 @@ export default function MerchantManage() {
                   3. 您在订单管理中确认收款即可{'\n'}
                   4. 建议使用固定金额收款码以避免漏付
                 </Text>
+              </View>
+            </CardContent>
+          </Card>
+        </View>
+      )}
+
+      {/* 店铺设置 */}
+      {activeTab === 'settings' && (
+        <View className="px-4 mt-4 mb-16">
+          <Card>
+            <CardContent className="p-4">
+              <View className="flex items-center gap-2 mb-4">
+                <Settings size={24} color="#dc2626" />
+                <Text className="text-lg font-semibold">店铺设置</Text>
+              </View>
+
+              <View className="space-y-4">
+                {/* 店铺名称 */}
+                <View>
+                  <Text className="block text-sm font-semibold mb-2">店铺名称 *</Text>
+                  <View className="bg-gray-50 rounded-lg px-4 py-3">
+                    <Input
+                      className="bg-transparent w-full"
+                      placeholder="请输入店铺名称"
+                      value={shopSettings.name}
+                      onInput={(e) => setShopSettings({ ...shopSettings, name: e.detail.value })}
+                    />
+                  </View>
+                </View>
+
+                {/* 联系电话 */}
+                <View>
+                  <Text className="block text-sm font-semibold mb-2">联系电话</Text>
+                  <View className="bg-gray-50 rounded-lg px-4 py-3">
+                    <Input
+                      className="bg-transparent w-full"
+                      type="number"
+                      placeholder="请输入联系电话（可选）"
+                      value={shopSettings.phone}
+                      onInput={(e) => setShopSettings({ ...shopSettings, phone: e.detail.value })}
+                    />
+                  </View>
+                </View>
+
+                {/* 店铺简介 */}
+                <View>
+                  <Text className="block text-sm font-semibold mb-2">店铺简介</Text>
+                  <View className="bg-gray-50 rounded-lg px-4 py-3">
+                    <Input
+                      className="bg-transparent w-full"
+                      placeholder="请输入店铺简介（可选）"
+                      value={shopSettings.description}
+                      onInput={(e) => setShopSettings({ ...shopSettings, description: e.detail.value })}
+                    />
+                  </View>
+                </View>
+              </View>
+
+              <View className="mt-6">
+                <Button 
+                  className="w-full" 
+                  onClick={saveShopSettings}
+                  disabled={loading}
+                >
+                  {loading ? '保存中...' : '保存设置'}
+                </Button>
+              </View>
+            </CardContent>
+          </Card>
+
+          {/* 账号信息 */}
+          <Card className="mt-4">
+            <CardContent className="p-4">
+              <Text className="block text-sm font-semibold mb-3">账号信息</Text>
+              <View className="space-y-2">
+                <View className="flex justify-between">
+                  <Text className="text-sm text-gray-500">登录账号</Text>
+                  <Text className="text-sm">{merchantInfo?.username}</Text>
+                </View>
+                <View className="flex justify-between">
+                  <Text className="text-sm text-gray-500">账号类型</Text>
+                  <Text className="text-sm">{merchantInfo?.account_type === 'master' ? '母账号' : '子账号'}</Text>
+                </View>
+              </View>
+            </CardContent>
+          </Card>
+
+          {/* 退出登录 */}
+          <Card className="mt-4">
+            <CardContent className="p-4">
+              <View 
+                className="flex items-center justify-center py-2"
+                onClick={handleLogout}
+              >
+                <LogOut size={20} color="#ef4444" className="mr-2" />
+                <Text className="text-red-500">退出登录</Text>
               </View>
             </CardContent>
           </Card>
@@ -832,6 +1143,41 @@ export default function MerchantManage() {
                 />
               </View>
             </View>
+
+            {/* 商品图片上传 */}
+            <View>
+              <Text className="block text-sm font-semibold mb-2">商品图片</Text>
+              <View className="flex flex-wrap gap-2">
+                {productForm.images.map((url, index) => (
+                  <View key={index} className="relative w-16 h-16">
+                    <Image
+                      src={url}
+                      className="w-full h-full rounded-lg"
+                      mode="aspectFill"
+                    />
+                    <View
+                      className="absolute -top-1 -right-1 bg-red-500 rounded-full p-1"
+                      onClick={() => removeProductImage(index, 'add')}
+                    >
+                      <X size={12} color="#fff" />
+                    </View>
+                  </View>
+                ))}
+                {productForm.images.length < 5 && (
+                  <View
+                    className="w-16 h-16 rounded-lg border-2 border-dashed border-gray-300 flex items-center justify-center bg-gray-50"
+                    onClick={() => uploadProductImage('add')}
+                  >
+                    {uploadingImage ? (
+                      <Text className="text-xs text-gray-500">上传中</Text>
+                    ) : (
+                      <Plus size={20} color="#9ca3af" />
+                    )}
+                  </View>
+                )}
+              </View>
+              <Text className="block text-xs text-gray-400 mt-1">最多上传5张图片</Text>
+            </View>
           </View>
 
           <DialogFooter>
@@ -915,6 +1261,41 @@ export default function MerchantManage() {
                   onInput={(e) => setEditForm({ ...editForm, description: e.detail.value })}
                 />
               </View>
+            </View>
+
+            {/* 商品图片上传 */}
+            <View>
+              <Text className="block text-sm font-semibold mb-2">商品图片</Text>
+              <View className="flex flex-wrap gap-2">
+                {editForm.images.map((url, index) => (
+                  <View key={index} className="relative w-16 h-16">
+                    <Image
+                      src={url}
+                      className="w-full h-full rounded-lg"
+                      mode="aspectFill"
+                    />
+                    <View
+                      className="absolute -top-1 -right-1 bg-red-500 rounded-full p-1"
+                      onClick={() => removeProductImage(index, 'edit')}
+                    >
+                      <X size={12} color="#fff" />
+                    </View>
+                  </View>
+                ))}
+                {editForm.images.length < 5 && (
+                  <View
+                    className="w-16 h-16 rounded-lg border-2 border-dashed border-gray-300 flex items-center justify-center bg-gray-50"
+                    onClick={() => uploadProductImage('edit')}
+                  >
+                    {uploadingEditImage ? (
+                      <Text className="text-xs text-gray-500">上传中</Text>
+                    ) : (
+                      <Plus size={20} color="#9ca3af" />
+                    )}
+                  </View>
+                )}
+              </View>
+              <Text className="block text-xs text-gray-400 mt-1">最多上传5张图片</Text>
             </View>
           </View>
 
