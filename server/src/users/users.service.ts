@@ -1,16 +1,24 @@
 import { Injectable } from '@nestjs/common';
 import { getSupabaseClient } from '@/storage/database/supabase-client';
+import { SmsService } from '@/sms/sms.service';
 
 @Injectable()
 export class UsersService {
+  constructor(private readonly smsService: SmsService) {}
+
+  // 发送验证码
+  async sendSmsCode(phone: string) {
+    return await this.smsService.sendVerificationCode(phone);
+  }
+
   // 通过手机号登录
   async loginByPhone(phone: string, code: string) {
     const client = getSupabaseClient();
 
-    // 验证验证码（实际项目中需要真实的验证码验证）
-    // 这里简化处理，假设验证码为 123456
-    if (code !== '123456') {
-      throw new Error('验证码错误');
+    // 验证验证码
+    const verifyResult = await this.smsService.verifyCode(phone, code);
+    if (!verifyResult.valid) {
+      throw new Error(verifyResult.message);
     }
 
     // 查找或创建用户

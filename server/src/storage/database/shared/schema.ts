@@ -426,3 +426,25 @@ export type Banner = typeof banners.$inferSelect;
 export type InsertBanner = typeof banners.$inferInsert;
 export type Suggestion = typeof suggestions.$inferSelect;
 export type InsertSuggestion = typeof suggestions.$inferInsert;
+
+// 短信验证码表
+export const verificationCodes = pgTable(
+	"verification_codes",
+	{
+		id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+		phone: varchar("phone", { length: 20 }).notNull(),
+		code: varchar("code", { length: 10 }).notNull(),
+		expires_at: timestamp("expires_at", { withTimezone: true }).notNull(),
+		used: boolean("used").default(false).notNull(),
+		used_at: timestamp("used_at", { withTimezone: true }),
+		created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+	},
+	(table) => [
+		index("verification_codes_phone_idx").on(table.phone),
+		index("verification_codes_code_idx").on(table.code),
+		index("verification_codes_created_at_idx").on(table.created_at),
+	]
+);
+
+export type VerificationCode = typeof verificationCodes.$inferSelect;
+export type InsertVerificationCode = typeof verificationCodes.$inferInsert;
