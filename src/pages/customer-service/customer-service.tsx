@@ -66,7 +66,7 @@ export default function CustomerService() {
             <View className="w-20 h-20 rounded-full bg-red-100 flex items-center justify-center mb-4">
               <Headphones size={40} color="#dc2626" />
             </View>
-            <Text className="text-xl font-bold mb-2">米购客服中心</Text>
+            <Text className="text-xl font-bold mb-2">文皓星球客服中心</Text>
             <Text className="text-sm text-gray-500">随时为您服务</Text>
           </View>
 

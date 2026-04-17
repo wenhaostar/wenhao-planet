@@ -34,7 +34,7 @@ export default defineAppConfig({
   window: {
     backgroundTextStyle: 'light',
     navigationBarBackgroundColor: '#ffffff',
-    navigationBarTitleText: '米购',
+    navigationBarTitleText: '文皓星球',
     navigationBarTextStyle: 'black'
   },
   tabBar: {

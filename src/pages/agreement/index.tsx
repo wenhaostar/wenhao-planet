@@ -10,7 +10,7 @@ export default function Agreement() {
         <View className="space-y-4 text-sm text-gray-700 leading-relaxed">
           <Text className="block font-semibold">一、服务条款的确认和接受</Text>
           <Text className="block">
-            欢迎使用米购小程序（以下简称&quot;本程序&quot;）。请您在使用本程序前仔细阅读本协议的所有条款。一旦您开始使用本程序，即表示您已同意并接受本协议的所有条款。
+            欢迎使用文皓星球小程序（以下简称&quot;本程序&quot;）。请您在使用本程序前仔细阅读本协议的所有条款。一旦您开始使用本程序，即表示您已同意并接受本协议的所有条款。
           </Text>
 
           <Text className="block font-semibold">二、服务内容</Text>

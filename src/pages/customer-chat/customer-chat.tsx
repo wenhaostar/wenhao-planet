@@ -50,7 +50,7 @@ export default function CustomerChat() {
         {
           id: '1',
           type: 'service',
-          content: '您好，欢迎来到米购客服中心！请问有什么可以帮您？',
+          content: '您好，欢迎来到文皓星球客服中心！请问有什么可以帮您？',
           time: new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
         }
       ])

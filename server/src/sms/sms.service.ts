@@ -135,7 +135,7 @@ export class SmsService {
     
     const accessKeyId = process.env.ALIYUN_ACCESS_KEY_ID!;
     const accessKeySecret = process.env.ALIYUN_ACCESS_KEY_SECRET!;
-    const signName = process.env.ALIYUN_SMS_SIGN_NAME || '米购';
+    const signName = process.env.ALIYUN_SMS_SIGN_NAME || '文皓星球';
     const templateCode = process.env.ALIYUN_SMS_TEMPLATE_CODE || 'SMS_xxxxxxx';
     
     // 构造请求参数
