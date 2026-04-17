@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "意见栏",
+  "usingComponents": {
+    "comp": "../../comp"
+  }
+}

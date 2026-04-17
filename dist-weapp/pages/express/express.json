@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "代收发快递",
+  "usingComponents": {
+    "comp": "../../comp"
+  }
+}

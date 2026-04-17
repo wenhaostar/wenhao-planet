@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "投诉与建议",
+  "usingComponents": {
+    "comp": "../../comp"
+  }
+}
