@@ -1,7 +1,7 @@
 {
-  "miniprogramRoot": "./dist",
-  "projectname": "coze-mini-program",
-  "description": "test",
+  "miniprogramRoot": "./dist-weapp",
+  "projectname": "文皓星球",
+  "description": "文皓星球小程序",
   "appid": "wx413392f2b2a66caf",
   "setting": {
     "urlCheck": true,
