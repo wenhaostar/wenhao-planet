@@ -1,7 +1,7 @@
 import { View, Text, Image } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useState, useEffect } from 'react'
-import { MapPin, Plus, ChevronRight, Ticket, MessageSquare, Package, Tag, Star } from 'lucide-react-taro'
+import { MapPin, Plus, ChevronRight, Ticket, MessageSquare, Package, Star, Truck, Shield, Info } from 'lucide-react-taro'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -17,7 +17,7 @@ interface CartItem {
   quantity: number
   selected: boolean
   category?: string
-  weight?: number // 用于快递重量计算
+  weight?: number
 }
 
 interface Address {
@@ -47,6 +47,7 @@ export default function Confirm() {
   const [submitting, setSubmitting] = useState(false)
   const [remark, setRemark] = useState('')
   const [coupons, setCoupons] = useState<Coupon[]>([])
+  const [availableCoupons, setAvailableCoupons] = useState<Coupon[]>([])
   const [selectedCoupon, setSelectedCoupon] = useState<Coupon | null>(null)
   const [showCouponList, setShowCouponList] = useState(false)
   const [userPoints, setUserPoints] = useState(0)
@@ -63,7 +64,6 @@ export default function Confirm() {
     ]).finally(() => setLoading(false))
   }, [])
 
-  // 页面显示时刷新地址
   Taro.useDidShow(() => {
     loadDefaultAddress()
   })
@@ -127,10 +127,9 @@ export default function Confirm() {
   }
 
   const getSubtotal = () => {
-    const total = checkoutItems.reduce((sum, item) => {
+    return checkoutItems.reduce((sum, item) => {
       return sum + parseFloat(item.price) * item.quantity
     }, 0)
-    return total
   }
 
   const getDiscount = () => {
@@ -145,18 +144,16 @@ export default function Confirm() {
 
   const getPointsDiscount = () => {
     if (!usePoints || pointsToUse <= 0) return 0
-    // 积分抵扣不能超过应付金额
     const maxDiscount = Math.max(0, getSubtotal() - getDiscount() + getShippingFee())
     return Math.min(pointsToUse, maxDiscount, userPoints)
   }
 
   const getShippingFee = () => {
-    // 计算各分类的商品金额
-    let foodAmount = 0 // 零食饮品
-    let fruitAmount = 0 // 水果
-    let breakfastAmount = 0 // 早餐
-    let expressWeight = 0 // 代收发快递重量（斤）
-    let takeoutAmount = 0 // 外卖代取
+    let foodAmount = 0
+    let fruitAmount = 0
+    let breakfastAmount = 0
+    let expressWeight = 0
+    let takeoutAmount = 0
     
     checkoutItems.forEach(item => {
       const itemTotal = parseFloat(item.price) * item.quantity
@@ -169,7 +166,6 @@ export default function Confirm() {
       } else if (category === '早餐') {
         breakfastAmount += itemTotal
       } else if (category === '代收发快递') {
-        // 快递重量计算：每个商品重量 * 数量
         expressWeight += (item.weight || 1) * item.quantity
       } else if (category === '外卖代取') {
         takeoutAmount += itemTotal
@@ -178,22 +174,18 @@ export default function Confirm() {
     
     let shippingFee = 0
     
-    // 零食饮品：满20元免运费，否则3元
     if (foodAmount > 0 && foodAmount < 20) {
       shippingFee += 3
     }
     
-    // 水果：满20元免运费，否则5元
     if (fruitAmount > 0 && fruitAmount < 20) {
       shippingFee += 5
     }
     
-    // 早餐：满20元免运费，否则2元
     if (breakfastAmount > 0 && breakfastAmount < 20) {
       shippingFee += 2
     }
     
-    // 代收发快递：五斤以下1元，五斤以上3元，大件5元
     if (expressWeight > 0) {
       if (expressWeight <= 5) {
         shippingFee += 1
@@ -204,7 +196,6 @@ export default function Confirm() {
       }
     }
     
-    // 外卖代取：固定运费3元
     if (takeoutAmount > 0) {
       shippingFee += 3
     }
@@ -220,8 +211,15 @@ export default function Confirm() {
     Taro.navigateTo({ url: '/pages/address/address?select=true' })
   }
 
+  useEffect(() => {
+    // 计算可用优惠券
+    const subtotal = getSubtotal()
+    const available = coupons.filter(c => subtotal >= parseFloat(c.min_amount))
+    setAvailableCoupons(available)
+  }, [coupons, checkoutItems])
+
   const selectCoupon = () => {
-    if (coupons.length === 0) {
+    if (availableCoupons.length === 0) {
       Taro.showToast({ title: '暂无可用优惠券', icon: 'none' })
       return
     }
@@ -229,11 +227,6 @@ export default function Confirm() {
   }
 
   const applyCoupon = (coupon: Coupon) => {
-    const subtotal = getSubtotal()
-    if (subtotal < parseFloat(coupon.min_amount)) {
-      Taro.showToast({ title: `满${coupon.min_amount}元可用`, icon: 'none' })
-      return
-    }
     setSelectedCoupon(coupon)
     setShowCouponList(false)
     Taro.showToast({ title: '优惠券已使用', icon: 'success' })
@@ -276,14 +269,12 @@ export default function Confirm() {
       console.log('创建订单响应:', res.data)
 
       if (res.data?.data?.order_id) {
-        // 清空购物车中已结算的商品
         const cart = Taro.getStorageSync('cart') || []
         const remainingItems = cart.filter(
           (item: CartItem) => !checkoutItems.find(ci => ci.productId === item.productId)
         )
         Taro.setStorageSync('cart', remainingItems)
 
-        // 跳转到支付页
         Taro.redirectTo({
           url: `/pages/payment/payment?id=${res.data.data.order_id}`
         })
@@ -296,7 +287,6 @@ export default function Confirm() {
     }
   }
 
-  // 渲染骨架屏
   const renderSkeleton = () => (
     <View className="min-h-screen bg-gray-50">
       <View className="p-4">
@@ -312,16 +302,11 @@ export default function Confirm() {
             <Skeleton className="h-20 w-full" />
           </CardContent>
         </Card>
-        <Card className="mb-4">
-          <CardContent className="p-4">
-            <Skeleton className="h-4 w-full" />
-            <Skeleton className="h-4 w-full mt-2" />
-            <Skeleton className="h-4 w-32 mt-2" />
-          </CardContent>
-        </Card>
       </View>
     </View>
   )
+
+  const totalSaving = getDiscount() + getPointsDiscount()
 
   if (loading) {
     return renderSkeleton()
@@ -329,24 +314,37 @@ export default function Confirm() {
 
   return (
     <View className="min-h-screen bg-gray-50 pb-32">
+      {/* 顶部标题 */}
+      <View className="bg-gradient-to-r from-red-600 to-red-500 px-4 py-4 sticky top-0 z-10">
+        <View className="flex items-center justify-between">
+          <Text className="text-lg font-bold text-white">确认订单</Text>
+          <View className="flex items-center gap-2 bg-white bg-opacity-20 rounded-full px-3 py-1">
+            <Package size={14} color="#fff" />
+            <Text className="text-white text-sm">{checkoutItems.length}件商品</Text>
+          </View>
+        </View>
+      </View>
+
       {/* 收货地址 */}
-      <Card className="m-4">
-        <CardContent className="p-4">
+      <Card className="mx-4 mt-4">
+        <CardContent className="p-0">
           {address ? (
-            <View onClick={selectAddress}>
+            <View onClick={selectAddress} className="p-4">
               <View className="flex items-start gap-3">
-                <View className="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center flex-shrink-0">
-                  <MapPin size={20} color="#dc2626" />
+                <View className="w-12 h-12 rounded-full bg-red-100 flex items-center justify-center flex-shrink-0">
+                  <MapPin size={24} color="#dc2626" />
                 </View>
                 <View className="flex-1">
                   <View className="flex items-center gap-2 mb-1">
-                    <Text className="font-semibold">{address.receiver_name}</Text>
+                    <Text className="text-lg font-semibold text-gray-800">{address.receiver_name}</Text>
                     <Text className="text-gray-600">{address.phone}</Text>
                     {address.is_default && (
-                      <Badge variant="outline" className="text-xs">默认</Badge>
+                      <View className="px-2 py-1 bg-red-100 rounded-full">
+                        <Text className="text-xs text-red-600">默认</Text>
+                      </View>
                     )}
                   </View>
-                  <Text className="text-sm text-gray-600">
+                  <Text className="text-sm text-gray-600 leading-relaxed">
                     {address.province} {address.city} {address.district} {address.detail_address}
                   </Text>
                 </View>
@@ -355,121 +353,194 @@ export default function Confirm() {
             </View>
           ) : (
             <View
-              className="flex items-center justify-center py-4"
+              className="flex items-center justify-center py-6"
               onClick={() => Taro.navigateTo({ url: '/pages/address/address' })}
             >
-              <Plus size={20} color="#dc2626" className="mr-2" />
-              <Text className="text-red-600">添加收货地址</Text>
+              <Plus size={24} color="#dc2626" className="mr-2" />
+              <Text className="text-red-600 font-medium">添加收货地址</Text>
             </View>
           )}
         </CardContent>
       </Card>
 
       {/* 商品清单 */}
-      <Card className="mx-4 mb-4">
+      <Card className="mx-4 mt-4">
         <CardContent className="p-4">
-          <View className="flex items-center justify-between mb-3">
-            <Text className="font-semibold">商品清单</Text>
-            <Text className="text-sm text-gray-500">共{checkoutItems.length}件</Text>
+          <View className="flex items-center justify-between mb-4">
+            <View className="flex items-center gap-2">
+              <Package size={18} color="#6b7280" />
+              <Text className="font-semibold text-gray-800">商品清单</Text>
+            </View>
+            <Text className="text-sm text-gray-500">{checkoutItems.length}件</Text>
           </View>
-          {checkoutItems.map((item, index) => (
-            <View 
-              key={index} 
-              className={`flex gap-3 ${index > 0 ? 'mt-3 pt-3 border-t border-gray-100' : ''}`}
-            >
-              <View className="w-16 h-16 bg-gray-100 rounded-lg overflow-hidden flex-shrink-0">
-                {item.image ? (
-                  <Image src={item.image} className="w-full h-full" mode="aspectFill" />
-                ) : (
-                  <View className="w-full h-full flex items-center justify-center">
-                    <Package size={24} color="#d1d5db" />
+          
+          <View className="space-y-3">
+            {checkoutItems.map((item, index) => (
+              <View 
+                key={index} 
+                className={`flex gap-3 ${index > 0 ? 'pt-3 border-t border-gray-100' : ''}`}
+              >
+                <View className="w-16 h-16 bg-gray-100 rounded-xl overflow-hidden flex-shrink-0">
+                  {item.image ? (
+                    <Image src={item.image} className="w-full h-full" mode="aspectFill" />
+                  ) : (
+                    <View className="w-full h-full flex items-center justify-center">
+                      <Package size={24} color="#d1d5db" />
+                    </View>
+                  )}
+                </View>
+                <View className="flex-1">
+                  <Text className="text-sm text-gray-900 line-clamp-2 leading-relaxed">{item.name}</Text>
+                  <View className="flex justify-between items-center mt-2">
+                    <Text className="text-red-600 font-semibold">¥{item.price}</Text>
+                    <Text className="text-gray-500 text-sm">x{item.quantity}</Text>
                   </View>
-                )}
-              </View>
-              <View className="flex-1">
-                <Text className="text-sm text-gray-900 line-clamp-2">{item.name}</Text>
-                <View className="flex justify-between items-center mt-2">
-                  <Text className="text-red-600 font-semibold">¥{item.price}</Text>
-                  <Text className="text-gray-500 text-sm">x{item.quantity}</Text>
                 </View>
               </View>
-            </View>
-          ))}
+            ))}
+          </View>
         </CardContent>
       </Card>
 
       {/* 优惠券 */}
-      <Card className="mx-4 mb-4">
+      <Card className="mx-4 mt-4">
         <CardContent className="p-4">
           <View 
             className="flex items-center justify-between"
             onClick={selectCoupon}
           >
             <View className="flex items-center gap-2">
-              <Ticket size={20} color="#dc2626" />
-              <Text>优惠券</Text>
+              <View className="w-8 h-8 rounded-full bg-red-100 flex items-center justify-center">
+                <Ticket size={16} color="#dc2626" />
+              </View>
+              <Text className="font-medium text-gray-800">优惠券</Text>
             </View>
-            <View className="flex items-center gap-1">
+            <View className="flex items-center gap-2">
               {selectedCoupon ? (
-                <Text className="text-red-600">-¥{getDiscount().toFixed(2)}</Text>
-              ) : coupons.length > 0 ? (
-                <Text className="text-red-600">{coupons.length}张可用</Text>
+                <View className="flex items-center gap-2">
+                  <View className="px-2 py-1 bg-red-100 rounded-full">
+                    <Text className="text-xs text-red-600">-¥{getDiscount().toFixed(2)}</Text>
+                  </View>
+                  <Text className="text-red-600 text-sm font-medium">已选</Text>
+                </View>
+              ) : availableCoupons.length > 0 ? (
+                <Text className="text-red-600 text-sm">{availableCoupons.length}张可用</Text>
               ) : (
-                <Text className="text-gray-400">暂无可用</Text>
+                <Text className="text-gray-400 text-sm">暂无可用</Text>
               )}
               <ChevronRight size={16} color="#9ca3af" />
             </View>
           </View>
 
           {/* 优惠券列表 */}
-          {showCouponList && coupons.length > 0 && (
-            <View className="mt-3 pt-3 border-t border-gray-100 space-y-2">
-              {coupons.map((coupon) => {
-                const isAvailable = getSubtotal() >= parseFloat(coupon.min_amount)
-                return (
-                  <View
-                    key={coupon.id}
-                    className={`p-3 rounded-lg border ${
-                      selectedCoupon?.id === coupon.id 
-                        ? 'border-red-600 bg-red-50' 
-                        : isAvailable 
-                          ? 'border-gray-200' 
-                          : 'border-gray-100 bg-gray-50'
-                    }`}
-                    onClick={() => isAvailable && applyCoupon(coupon)}
-                  >
-                    <View className="flex items-center justify-between">
-                      <View className="flex items-center gap-2">
-                        <Tag size={16} color={isAvailable ? "#dc2626" : "#9ca3af"} />
-                        <View>
-                          <Text className={`text-sm ${isAvailable ? 'text-gray-800' : 'text-gray-400'}`}>
-                            {coupon.name}
-                          </Text>
-                          <Text className="text-xs text-gray-500">
-                            满{coupon.min_amount}元可用
-                          </Text>
-                        </View>
+          {showCouponList && availableCoupons.length > 0 && (
+            <View className="mt-4 pt-4 border-t border-gray-100 space-y-2">
+              <View className="flex items-center justify-between mb-2">
+                <Text className="text-sm font-medium text-gray-700">可用优惠券</Text>
+                <Text className="text-xs text-gray-500">共{availableCoupons.length}张</Text>
+              </View>
+              {availableCoupons.map((coupon) => (
+                <View
+                  key={coupon.id}
+                  className={`p-3 rounded-xl border-2 ${
+                    selectedCoupon?.id === coupon.id 
+                      ? 'border-red-500 bg-red-50' 
+                      : 'border-gray-200 bg-white'
+                  }`}
+                  onClick={() => applyCoupon(coupon)}
+                >
+                  <View className="flex items-center justify-between">
+                    <View className="flex items-center gap-3">
+                      <View className="text-center">
+                        <Text className="text-xl font-bold text-red-600">¥{coupon.value}</Text>
+                        <Text className="text-xs text-gray-500">优惠券</Text>
                       </View>
-                      <Text className={`font-bold ${isAvailable ? 'text-red-600' : 'text-gray-400'}`}>
-                        ¥{coupon.value}
-                      </Text>
+                      <View>
+                        <Text className="text-sm font-medium text-gray-800">{coupon.name}</Text>
+                        <Text className="text-xs text-gray-500 mt-1">满{coupon.min_amount}元可用</Text>
+                      </View>
                     </View>
+                    {selectedCoupon?.id === coupon.id && (
+                      <View className="w-6 h-6 rounded-full bg-red-500 flex items-center justify-center">
+                        <Text className="text-white text-xs">✓</Text>
+                      </View>
+                    )}
                   </View>
-                )
-              })}
+                </View>
+              ))}
             </View>
           )}
         </CardContent>
       </Card>
 
+      {/* 积分抵扣 */}
+      {userPoints > 0 && (
+        <Card className="mx-4 mt-4">
+          <CardContent className="p-4">
+            <View className="flex items-center justify-between">
+              <View className="flex items-center gap-3">
+                <View className="w-8 h-8 rounded-full bg-amber-100 flex items-center justify-center">
+                  <Star size={16} color="#f59e0b" />
+                </View>
+                <View>
+                  <Text className="font-medium text-gray-800">积分抵扣</Text>
+                  <Text className="text-xs text-gray-500">可用积分 {userPoints}（1积分=1元）</Text>
+                </View>
+              </View>
+              <View className="flex items-center gap-3">
+                {usePoints && (
+                  <View className="flex items-center gap-2">
+                    <View 
+                      className="w-7 h-7 rounded-full bg-gray-200 flex items-center justify-center"
+                      onClick={() => setPointsToUse(Math.max(0, pointsToUse - 10))}
+                    >
+                      <Text className="text-gray-600 text-sm font-medium">-</Text>
+                    </View>
+                    <Text className="font-semibold w-10 text-center text-sm">{pointsToUse}</Text>
+                    <View 
+                      className="w-7 h-7 rounded-full bg-red-600 flex items-center justify-center"
+                      onClick={() => {
+                        const maxPoints = Math.min(userPoints, Math.floor(getSubtotal() - getDiscount() + getShippingFee()))
+                        setPointsToUse(Math.min(pointsToUse + 10, maxPoints))
+                      }}
+                    >
+                      <Text className="text-white text-sm font-medium">+</Text>
+                    </View>
+                  </View>
+                )}
+                <View 
+                  className={`w-12 h-7 rounded-full flex items-center px-1 transition-all ${
+                    usePoints ? 'bg-red-600' : 'bg-gray-200'
+                  }`}
+                  onClick={() => {
+                    if (!usePoints) {
+                      const maxPoints = Math.min(userPoints, Math.floor(getSubtotal() - getDiscount() + getShippingFee()))
+                      setPointsToUse(Math.min(maxPoints, userPoints))
+                    }
+                    setUsePoints(!usePoints)
+                  }}
+                >
+                  <View className={`w-5 h-5 rounded-full bg-white shadow transition-all ${
+                    usePoints ? 'translate-x-5' : ''
+                  }`}
+                  />
+                </View>
+              </View>
+            </View>
+          </CardContent>
+        </Card>
+      )}
+
       {/* 订单备注 */}
-      <Card className="mx-4 mb-4">
+      <Card className="mx-4 mt-4">
         <CardContent className="p-4">
           <View className="flex items-start gap-3">
-            <MessageSquare size={20} color="#6b7280" className="mt-1" />
+            <View className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center flex-shrink-0">
+              <MessageSquare size={16} color="#6b7280" />
+            </View>
             <View className="flex-1">
-              <Text className="text-sm text-gray-600 mb-2">订单备注</Text>
-              <View className="bg-gray-50 rounded-lg p-3">
+              <Text className="text-sm font-medium text-gray-700 mb-2">订单备注</Text>
+              <View className="bg-gray-50 rounded-xl p-3">
                 <Textarea
                   style={{ width: '100%', minHeight: '60px', backgroundColor: 'transparent' }}
                   placeholder="选填，如有特殊要求请备注..."
@@ -483,91 +554,55 @@ export default function Confirm() {
         </CardContent>
       </Card>
 
-      {/* 积分抵扣 */}
-      {userPoints > 0 && (
-        <Card className="mx-4 mb-4">
-          <CardContent className="p-4">
-            <View className="flex items-center justify-between">
-              <View className="flex items-center gap-2">
-                <Star size={20} color="#f59e0b" />
-                <View>
-                  <Text>积分抵扣</Text>
-                  <Text className="text-xs text-gray-500">可用积分 {userPoints}（1积分=1元）</Text>
-                </View>
-              </View>
-              <View className="flex items-center gap-3">
-                {usePoints && (
-                  <View className="flex items-center gap-2">
-                    <View 
-                      className="w-6 h-6 rounded-full bg-gray-200 flex items-center justify-center"
-                      onClick={() => setPointsToUse(Math.max(1, pointsToUse - 1))}
-                    >
-                      <Text className="text-gray-600">-</Text>
-                    </View>
-                    <Text className="font-semibold w-8 text-center">{pointsToUse}</Text>
-                    <View 
-                      className="w-6 h-6 rounded-full bg-red-600 flex items-center justify-center"
-                      onClick={() => {
-                        const maxPoints = Math.min(userPoints, Math.floor(getSubtotal() - getDiscount() + getShippingFee()))
-                        setPointsToUse(Math.min(pointsToUse + 1, maxPoints))
-                      }}
-                    >
-                      <Text className="text-white">+</Text>
-                    </View>
-                  </View>
-                )}
-                <View 
-                  className={`w-10 h-6 rounded-full flex items-center px-1 ${usePoints ? 'bg-red-600' : 'bg-gray-200'}`}
-                  onClick={() => {
-                    if (!usePoints) {
-                      const maxPoints = Math.min(userPoints, Math.floor(getSubtotal() - getDiscount() + getShippingFee()))
-                      setPointsToUse(Math.min(maxPoints, userPoints))
-                    }
-                    setUsePoints(!usePoints)
-                  }}
-                >
-                  <View className={`w-4 h-4 rounded-full bg-white transition-transform ${usePoints ? 'translate-x-4' : ''}`} />
-                </View>
-              </View>
-            </View>
-          </CardContent>
-        </Card>
-      )}
-
       {/* 价格明细 */}
-      <Card className="mx-4 mb-4">
+      <Card className="mx-4 mt-4 mb-4">
         <CardContent className="p-4">
-          <Text className="font-semibold mb-3">价格明细</Text>
-          <View className="space-y-2">
-            <View className="flex justify-between">
+          <View className="flex items-center gap-2 mb-4">
+            <Info size={16} color="#6b7280" />
+            <Text className="font-semibold text-gray-800">价格明细</Text>
+          </View>
+          <View className="space-y-3">
+            <View className="flex justify-between items-center">
               <Text className="text-sm text-gray-600">商品金额</Text>
-              <Text className="text-sm">¥{getSubtotal().toFixed(2)}</Text>
+              <Text className="text-sm font-medium">¥{getSubtotal().toFixed(2)}</Text>
             </View>
+            
+            {/* 运费说明 */}
             <View className="flex justify-between items-start">
-              <Text className="text-sm text-gray-600">运费</Text>
+              <View className="flex items-center gap-1">
+                <Truck size={14} color="#6b7280" />
+                <Text className="text-sm text-gray-600">运费</Text>
+              </View>
               <View className="text-right">
                 {getShippingFee() === 0 ? (
-                  <Text className="text-sm text-green-600">免运费</Text>
+                  <View className="flex items-center gap-1">
+                    <Shield size={12} color="#22c55e" />
+                    <Text className="text-sm text-green-600 font-medium">免运费</Text>
+                  </View>
                 ) : (
-                  <Text className="text-sm">¥{getShippingFee().toFixed(2)}</Text>
+                  <Text className="text-sm font-medium">¥{getShippingFee().toFixed(2)}</Text>
                 )}
-                <Text className="text-xs text-gray-400 block mt-1">
-                  零食/水果/早餐满20元免运费
-                </Text>
+                <View className="mt-1">
+                  <Text className="text-xs text-gray-400">
+                    零食/水果/早餐满20元免运费
+                  </Text>
+                </View>
               </View>
             </View>
-            {selectedCoupon && (
-              <View className="flex justify-between">
-                <Text className="text-sm text-gray-600">优惠券</Text>
-                <Text className="text-sm text-red-600">-¥{getDiscount().toFixed(2)}</Text>
+            
+            {/* 优惠 */}
+            {totalSaving > 0 && (
+              <View className="flex justify-between items-center pt-2 border-t border-dashed border-gray-200">
+                <Text className="text-sm text-gray-600">优惠</Text>
+                <Text className="text-sm text-red-600 font-medium">-¥{totalSaving.toFixed(2)}</Text>
               </View>
             )}
-            {usePoints && getPointsDiscount() > 0 && (
-              <View className="flex justify-between">
-                <Text className="text-sm text-gray-600">积分抵扣</Text>
-                <Text className="text-sm text-red-600">-¥{getPointsDiscount().toFixed(2)}</Text>
-              </View>
-            )}
+            
+            {/* 总计 */}
+            <View className="flex justify-between items-center pt-3 border-t border-gray-200">
+              <Text className="font-semibold text-gray-800">应付金额</Text>
+              <Text className="text-2xl font-bold text-red-600">¥{getTotalPrice()}</Text>
+            </View>
           </View>
         </CardContent>
       </Card>
@@ -592,12 +627,15 @@ export default function Confirm() {
               <Text className="text-sm text-gray-600">合计:</Text>
               <Text className="text-2xl font-bold text-red-600">¥{getTotalPrice()}</Text>
             </View>
-            {selectedCoupon && (
-              <Text className="text-xs text-gray-500">已优惠¥{getDiscount().toFixed(2)}</Text>
+            {totalSaving > 0 && (
+              <View className="flex items-center gap-1 mt-1">
+                <Badge variant="destructive" className="text-xs">省¥{totalSaving.toFixed(2)}</Badge>
+              </View>
             )}
           </View>
           <Button 
-            className="px-8" 
+            className="px-8 bg-gradient-to-r from-red-600 to-red-500"
+            size="lg"
             onClick={submitOrder} 
             disabled={submitting || !address}
           >
