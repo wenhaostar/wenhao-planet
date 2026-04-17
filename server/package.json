@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@alicloud/dysmsapi20170525": "^4.5.1",
+    "@alicloud/tea-util": "^1.4.11",
     "@aws-sdk/client-s3": "^3.958.0",
     "@aws-sdk/lib-storage": "^3.958.0",
     "@nestjs/common": "^10.4.15",

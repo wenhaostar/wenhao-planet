@@ -221,12 +221,4 @@ export class UsersService {
 
     return user;
   }
-
-  // 发送验证码（模拟）
-  async sendSmsCode(phone: string) {
-    // 实际项目中需要调用短信服务
-    // 这里只做记录，验证码固定为 123456
-    console.log(`发送验证码到手机 ${phone}: 123456`);
-    return { success: true, message: '验证码已发送' };
-  }
 }
