@@ -29,6 +29,7 @@ export default defineAppConfig({
     'pages/merchant/notifications/index',
     'pages/agreement/index',
     'pages/privacy/index',
+    'pages/complaint/index',
   ],
   window: {
     backgroundTextStyle: 'light',
