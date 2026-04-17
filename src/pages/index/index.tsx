@@ -1,7 +1,7 @@
 import { View, Text, Image } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useState, useEffect } from 'react'
-import { Search, Package, X, RefreshCw, ShoppingCart, TrendingUp, Clock, ChevronRight, Heart, Plus, Check } from 'lucide-react-taro'
+import { Search, Package, X, RefreshCw, ShoppingCart, TrendingUp, Clock, ChevronRight, Heart, Plus, Check, Sparkles, Bell } from 'lucide-react-taro'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -22,6 +22,9 @@ const FIXED_CATEGORIES = [
 // 次日达分类列表
 const NEXT_DAY_CATEGORIES = ['水果', '早餐']
 
+// 热门搜索词
+const HOT_SEARCH_KEYWORDS = ['零食大礼包', '新鲜水果', '网红饮品', '早餐套餐']
+
 interface Product {
   id: string
   name: string
@@ -33,8 +36,14 @@ interface Product {
   is_active: boolean
   sales_count?: number
   rating?: number
-  weight?: number // 用于快递重量计算
+  weight?: number
   isFavorite?: boolean
+}
+
+interface Announcement {
+  id: string
+  title: string
+  content: string
 }
 
 export default function Index() {
@@ -49,16 +58,56 @@ export default function Index() {
   const [hotProducts, setHotProducts] = useState<Product[]>([])
   const [favorites, setFavorites] = useState<string[]>([])
   const [addingToCart, setAddingToCart] = useState<string | null>(null)
-  
-  // 下拉刷新
   const [refreshing, setRefreshing] = useState(false)
+  const [searchHistory, setSearchHistory] = useState<string[]>([])
+  const [showHistory, setShowHistory] = useState(false)
+  const [announcements, setAnnouncements] = useState<Announcement[]>([])
 
   useEffect(() => {
     loadProducts()
     loadBanners()
     loadHotProducts()
     loadFavorites()
+    loadAnnouncements()
+    loadSearchHistory()
   }, [])
+
+  // 加载公告
+  const loadAnnouncements = async () => {
+    try {
+      const res = await Network.request({
+        url: '/api/announcements',
+        method: 'GET'
+      })
+      if (res.data?.data) {
+        setAnnouncements(res.data.data.slice(0, 2))
+      }
+    } catch (error) {
+      console.error('加载公告失败:', error)
+    }
+  }
+
+  // 加载搜索历史
+  const loadSearchHistory = () => {
+    const history = Taro.getStorageSync('searchHistory') || []
+    setSearchHistory(history.slice(0, 5))
+  }
+
+  // 保存搜索历史
+  const saveSearchHistory = (keyword: string) => {
+    if (!keyword.trim()) return
+    const history = Taro.getStorageSync('searchHistory') || []
+    const filtered = history.filter((h: string) => h !== keyword)
+    const newHistory = [keyword, ...filtered].slice(0, 10)
+    Taro.setStorageSync('searchHistory', newHistory)
+    setSearchHistory(newHistory)
+  }
+
+  // 清除搜索历史
+  const clearSearchHistory = () => {
+    Taro.removeStorageSync('searchHistory')
+    setSearchHistory([])
+  }
 
   // 加载收藏列表
   const loadFavorites = async () => {
@@ -147,9 +196,12 @@ export default function Index() {
       return
     }
 
+    saveSearchHistory(searchKeyword.trim())
+    
     try {
       setIsSearching(true)
       setLoading(true)
+      setShowHistory(false)
       const params: any = { search: searchKeyword.trim() }
       if (selectedCategory) params.category = selectedCategory
       
@@ -178,7 +230,19 @@ export default function Index() {
     setIsSearching(false)
     setSelectedCategory('')
     setSortBy('default')
+    setShowHistory(false)
     loadProducts()
+  }
+
+  // 点击搜索框
+  const handleSearchFocus = () => {
+    setShowHistory(true)
+  }
+
+  // 点击历史词搜索
+  const handleHistorySearch = (keyword: string) => {
+    setSearchKeyword(keyword)
+    handleSearch()
   }
 
   // 排序商品
@@ -198,7 +262,6 @@ export default function Index() {
 
   // 切换分类
   const handleCategoryChange = (category: string, type: string) => {
-    // 服务类分类跳转到服务页面
     if (type === 'service') {
       if (category === '代收发快递') {
         Taro.navigateTo({ url: '/pages/express/express' })
@@ -208,7 +271,6 @@ export default function Index() {
       return
     }
     
-    // 商品类分类进行筛选
     const newCategory = selectedCategory === category ? '' : category
     setSelectedCategory(newCategory)
     applyFilters(newCategory, sortBy)
@@ -253,6 +315,8 @@ export default function Index() {
     setSelectedCategory('')
     setSortBy('default')
     await loadProducts()
+    await loadHotProducts()
+    await loadAnnouncements()
     setRefreshing(false)
     Taro.showToast({ title: '刷新成功', icon: 'success' })
   }
@@ -264,7 +328,7 @@ export default function Index() {
     })
   }
 
-  // 添加到购物车（带动画）
+  // 添加到购物车
   const addToCart = async (product: Product, e: any) => {
     e.stopPropagation()
     
@@ -273,10 +337,8 @@ export default function Index() {
       return
     }
     
-    // 显示加载动画
     setAddingToCart(product.id)
     
-    // 震动反馈
     if (Taro.getEnv() === Taro.ENV_TYPE.WEAPP) {
       Taro.vibrateShort({ type: 'light' })
     }
@@ -307,7 +369,6 @@ export default function Index() {
 
     Taro.setStorageSync('cart', cart)
     
-    // 延迟关闭动画，显示成功提示
     setTimeout(() => {
       setAddingToCart(null)
       Taro.showToast({ title: '已加入购物车', icon: 'success' })
@@ -324,7 +385,6 @@ export default function Index() {
       return
     }
 
-    // 震动反馈
     if (Taro.getEnv() === Taro.ENV_TYPE.WEAPP) {
       Taro.vibrateShort({ type: 'light' })
     }
@@ -398,9 +458,12 @@ export default function Index() {
   return (
     <View className="min-h-screen bg-gray-50">
       {/* 搜索栏 */}
-      <View className="bg-white px-4 py-3 sticky top-0 z-10 shadow-sm">
+      <View className="bg-gradient-to-r from-red-600 to-red-500 px-4 py-3 sticky top-0 z-10">
         <View className="flex items-center gap-2">
-          <View className="flex-1 flex items-center gap-2 bg-gray-100 rounded-lg px-4 py-2">
+          <View 
+            className="flex-1 flex items-center gap-2 bg-white rounded-lg px-4 py-2"
+            onClick={handleSearchFocus}
+          >
             <Search size={20} color="#9ca3af" />
             <View className="flex-1">
               <Input
@@ -412,7 +475,7 @@ export default function Index() {
               />
             </View>
             {searchKeyword && (
-              <View onClick={clearSearch}>
+              <View onClick={() => { setSearchKeyword(''); setShowHistory(false) }}>
                 <X size={20} color="#9ca3af" />
               </View>
             )}
@@ -420,18 +483,78 @@ export default function Index() {
           <View className="relative">
             <Button
               size="sm"
+              className="bg-white bg-opacity-20 border-0"
               onClick={goToCart}
             >
               <ShoppingCart size={18} color="#fff" />
             </Button>
             {getCartCount() > 0 && (
-              <View className="absolute -top-1 -right-1 bg-red-600 rounded-full w-5 h-5 flex items-center justify-center">
-                <Text className="text-xs text-white">{getCartCount() > 99 ? '99+' : getCartCount()}</Text>
+              <View className="absolute -top-1 -right-1 bg-white rounded-full w-5 h-5 flex items-center justify-center">
+                <Text className="text-xs text-red-600 font-bold">{getCartCount() > 99 ? '99+' : getCartCount()}</Text>
               </View>
             )}
           </View>
         </View>
       </View>
+
+      {/* 搜索历史和热门搜索 */}
+      {showHistory && (
+        <View className="bg-white px-4 py-3 border-b border-gray-100">
+          {/* 搜索历史 */}
+          {searchHistory.length > 0 && (
+            <View className="mb-3">
+              <View className="flex items-center justify-between mb-2">
+                <Text className="text-sm text-gray-600 font-medium">搜索历史</Text>
+                <Text className="text-xs text-gray-400" onClick={clearSearchHistory}>清除</Text>
+              </View>
+              <View className="flex flex-wrap gap-2">
+                {searchHistory.map((keyword, index) => (
+                  <View
+                    key={index}
+                    className="px-3 py-1 bg-gray-100 rounded-full"
+                    onClick={() => handleHistorySearch(keyword)}
+                  >
+                    <Text className="text-sm text-gray-600">{keyword}</Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+          )}
+          
+          {/* 热门搜索 */}
+          <View>
+            <View className="flex items-center gap-2 mb-2">
+              <Sparkles size={14} color="#f59e0b" />
+              <Text className="text-sm text-gray-600 font-medium">热门搜索</Text>
+            </View>
+            <View className="flex flex-wrap gap-2">
+              {HOT_SEARCH_KEYWORDS.map((keyword, index) => (
+                <View
+                  key={index}
+                  className="px-3 py-1 bg-red-50 rounded-full"
+                  onClick={() => handleHistorySearch(keyword)}
+                >
+                  <Text className="text-sm text-red-600">{keyword}</Text>
+                </View>
+              ))}
+            </View>
+          </View>
+        </View>
+      )}
+
+      {/* 公告栏 */}
+      {announcements.length > 0 && !showHistory && (
+        <View className="bg-white px-4 py-2 flex items-center gap-2 border-b border-gray-100">
+          <View className="flex items-center gap-2 px-2 py-1 bg-red-600 rounded">
+            <Bell size={12} color="#fff" />
+            <Text className="text-xs text-white">公告</Text>
+          </View>
+          <View className="flex-1 overflow-hidden">
+            <Text className="text-sm text-gray-700 truncate">{announcements[0]?.title}</Text>
+          </View>
+          <ChevronRight size={16} color="#9ca3af" />
+        </View>
+      )}
 
       {/* 分类筛选栏 */}
       <View className="bg-white border-b border-gray-100">
@@ -439,15 +562,19 @@ export default function Index() {
           {FIXED_CATEGORIES.map((cat) => (
             <View
               key={cat.name}
-              className={`inline-flex items-center gap-1 mr-3 px-4 py-2 rounded-full ${
-                selectedCategory === cat.name ? 'bg-red-600' : 'bg-gray-100'
+              className={`inline-flex items-center gap-1 mr-3 px-4 py-2 rounded-full transition-all ${
+                selectedCategory === cat.name 
+                  ? 'bg-gradient-to-r from-red-500 to-red-600 shadow-md' 
+                  : 'bg-gray-100'
               }`}
               onClick={() => handleCategoryChange(cat.name, cat.type)}
             >
               <Text>{cat.icon}</Text>
-              <Text className={selectedCategory === cat.name ? 'text-white' : 'text-gray-700'}>{cat.name}</Text>
+              <Text className={`text-sm font-medium ${selectedCategory === cat.name ? 'text-white' : 'text-gray-700'}`}>
+                {cat.name}
+              </Text>
               {cat.isNextDay && (
-                <View className="ml-1 px-1 py-0 bg-orange-500 rounded">
+                <View className="ml-1 px-1 py-0 bg-white bg-opacity-30 rounded">
                   <Text className="text-xs text-white">次日达</Text>
                 </View>
               )}
@@ -457,9 +584,9 @@ export default function Index() {
       </View>
 
       {/* 轮播图 */}
-      {!isSearching && !selectedCategory && banners.length > 0 && (
+      {!isSearching && !selectedCategory && !showHistory && banners.length > 0 && (
         <View className="relative bg-white">
-          <View className="relative h-40 overflow-hidden">
+          <View className="relative h-44 overflow-hidden">
             {banners.map((banner, index) => (
               <View
                 key={banner.id}
@@ -480,11 +607,11 @@ export default function Index() {
             ))}
           </View>
           {banners.length > 1 && (
-            <View className="absolute bottom-2 left-0 right-0 flex justify-center gap-1">
+            <View className="absolute bottom-3 left-0 right-0 flex justify-center gap-1.5">
               {banners.map((_, index) => (
                 <View
                   key={index}
-                  className={`w-2 h-2 rounded-full ${index === currentBanner ? 'bg-red-600' : 'bg-white bg-opacity-60'}`}
+                  className={`w-2 h-2 rounded-full transition-all ${index === currentBanner ? 'w-4 bg-red-600' : 'bg-white bg-opacity-60'}`}
                 />
               ))}
             </View>
@@ -493,12 +620,13 @@ export default function Index() {
       )}
 
       {/* 热门推荐 */}
-      {!isSearching && !selectedCategory && hotProducts.length > 0 && (
+      {!isSearching && !selectedCategory && !showHistory && hotProducts.length > 0 && (
         <View className="bg-white mb-2">
           <View className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
             <View className="flex items-center gap-2">
               <TrendingUp size={18} color="#dc2626" />
               <Text className="font-semibold">热门推荐</Text>
+              <Badge variant="destructive" className="text-xs">热销</Badge>
             </View>
             <View className="flex items-center" onClick={() => handleSortChange('default')}>
               <Text className="text-sm text-gray-500">查看更多</Text>
@@ -512,7 +640,7 @@ export default function Index() {
                 className="inline-block w-28 mr-3"
                 onClick={() => goToDetail(product.id)}
               >
-                <View className="w-28 h-28 bg-gray-100 rounded-lg overflow-hidden">
+                <View className="w-28 h-28 bg-gray-100 rounded-xl overflow-hidden shadow-sm">
                   {product.images?.[0] ? (
                     <Image
                       src={product.images[0]}
@@ -525,8 +653,13 @@ export default function Index() {
                     </View>
                   )}
                 </View>
-                <Text className="block text-sm mt-2 line-clamp-1">{product.name}</Text>
-                <Text className="block text-sm font-bold text-red-600 mt-1">¥{product.price}</Text>
+                <Text className="block text-sm mt-2 font-medium line-clamp-1">{product.name}</Text>
+                <View className="flex items-center gap-1 mt-1">
+                  <Text className="text-sm font-bold text-red-600">¥{product.price}</Text>
+                  {product.sales_count && product.sales_count > 10 && (
+                    <Text className="text-xs text-gray-400">爆</Text>
+                  )}
+                </View>
               </View>
             ))}
           </View>
@@ -534,42 +667,51 @@ export default function Index() {
       )}
 
       {/* 排序栏 */}
-      <View className="bg-white px-4 py-2 flex items-center justify-between border-b border-gray-100">
+      <View className="bg-white px-4 py-3 flex items-center justify-between border-b border-gray-100">
         <View className="flex items-center gap-4">
           {[
             { value: 'default', label: '综合' },
             { value: 'newest', label: '最新' },
-            { value: 'price_asc', label: '价格↑' },
-            { value: 'price_desc', label: '价格↓' },
+            { value: 'price_asc', label: '价格' },
           ].map((item) => (
             <View
               key={item.value}
-              className={`text-sm ${sortBy === item.value ? 'text-red-600 font-medium' : 'text-gray-600'}`}
+              className={`text-sm py-1 ${sortBy === item.value ? 'text-red-600 font-semibold border-b-2 border-red-600' : 'text-gray-600'}`}
               onClick={() => handleSortChange(item.value)}
             >
               <Text>{item.label}</Text>
+              {item.value === 'price_asc' && (
+                <Text className={`text-xs ml-1 ${sortBy === 'price_asc' ? 'text-red-600' : 'text-gray-400'}`}>
+                  {sortBy === 'price_desc' ? '↓' : '↑'}
+                </Text>
+              )}
             </View>
           ))}
         </View>
         <View
-          className="flex items-center gap-1 text-sm text-gray-600"
+          className="flex items-center gap-1 text-sm text-gray-600 px-2 py-1 rounded bg-gray-50"
           onClick={onRefresh}
         >
-          <RefreshCw size={16} color="#6b7280" className={refreshing ? 'animate-spin' : ''} />
+          <RefreshCw size={14} color="#6b7280" className={refreshing ? 'animate-spin' : ''} />
+          <Text className="text-xs">刷新</Text>
         </View>
       </View>
 
       {/* 搜索状态提示 */}
       {isSearching && !loading && (
-        <View className="px-4 py-2 bg-gray-100">
+        <View className="px-4 py-2 bg-gray-100 flex items-center justify-between">
           <Text className="text-sm text-gray-600">
             找到 {products.length} 个相关商品
           </Text>
+          <View className="flex items-center gap-1" onClick={clearSearch}>
+            <X size={14} color="#6b7280" />
+            <Text className="text-xs text-gray-500">清除</Text>
+          </View>
         </View>
       )}
 
       {/* 商品列表 */}
-      <View className="p-4">
+      <View className="p-4 pb-20">
         {loading ? (
           renderSkeleton()
         ) : products.length === 0 ? (
@@ -594,7 +736,7 @@ export default function Index() {
             {products.map((product) => (
               <Card
                 key={product.id}
-                className="overflow-hidden"
+                className="overflow-hidden shadow-sm"
                 onClick={() => goToDetail(product.id)}
               >
                 <CardContent className="p-0">
@@ -612,7 +754,7 @@ export default function Index() {
                     )}
                     {product.stock <= 0 && (
                       <View className="absolute inset-0 bg-black bg-opacity-50 flex items-center justify-center">
-                        <Text className="text-white font-medium">已售罄</Text>
+                        <Text className="text-white font-medium bg-black bg-opacity-70 px-3 py-1 rounded">已售罄</Text>
                       </View>
                     )}
                     {/* 收藏按钮 */}
@@ -626,48 +768,39 @@ export default function Index() {
                         filled={favorites.includes(product.id)}
                       />
                     </View>
+                    {/* 销量标签 */}
+                    {product.sales_count && product.sales_count > 0 && (
+                      <View className="absolute top-2 left-2 px-2 py-1 bg-red-600 rounded-r-full">
+                        <Text className="text-xs text-white">已售 {product.sales_count}</Text>
+                      </View>
+                    )}
                   </View>
                   <View className="p-3">
-                    <Text className="block text-sm font-medium truncate">
+                    <Text className="block text-sm font-medium line-clamp-2 leading-snug">
                       {product.name}
                     </Text>
-                    <View className="flex items-center gap-2 mt-1 flex-wrap">
-                      {product.category && (
-                        <Badge variant="outline" className="text-xs">
-                          {product.category}
-                        </Badge>
-                      )}
+                    <View className="flex items-center gap-2 mt-2 flex-wrap">
                       {product.category && NEXT_DAY_CATEGORIES.includes(product.category) && (
-                        <View className="flex items-center gap-1 px-2 py-0 bg-orange-50 rounded">
+                        <View className="flex items-center gap-2 px-2 py-1 bg-orange-50 rounded">
                           <Clock size={12} color="#f97316" />
                           <Text className="text-xs text-orange-600">次日达</Text>
                         </View>
                       )}
-                      {product.sales_count && product.sales_count > 0 && (
-                        <View className="flex items-center gap-1">
-                          <TrendingUp size={12} color="#9ca3af" />
-                          <Text className="text-xs text-gray-500">{product.sales_count}已售</Text>
-                        </View>
-                      )}
                     </View>
                     <View className="flex items-center justify-between mt-2">
-                      <Text className="text-lg font-bold text-red-600">
-                        ¥{product.price}
-                      </Text>
-                      <View
-                        className={`w-8 h-8 rounded-full flex items-center justify-center ${
-                          addingToCart === product.id 
-                            ? 'bg-green-500' 
-                            : 'bg-red-600'
-                        }`}
-                        onClick={(e) => addToCart(product, e)}
-                      >
-                        {addingToCart === product.id ? (
-                          <Check size={18} color="#fff" />
-                        ) : (
+                      <Text className="text-lg font-bold text-red-600">¥{product.price}</Text>
+                      {addingToCart === product.id ? (
+                        <View className="w-8 h-8 rounded-full bg-gray-200 flex items-center justify-center">
+                          <Check size={16} color="#666" />
+                        </View>
+                      ) : (
+                        <View
+                          className="w-8 h-8 rounded-full bg-red-600 flex items-center justify-center shadow-md"
+                          onClick={(e) => addToCart(product, e)}
+                        >
                           <Plus size={18} color="#fff" />
-                        )}
-                      </View>
+                        </View>
+                      )}
                     </View>
                   </View>
                 </CardContent>

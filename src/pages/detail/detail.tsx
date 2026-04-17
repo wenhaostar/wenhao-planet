@@ -1,7 +1,7 @@
 import { View, Text, Image } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useState, useEffect } from 'react'
-import { Minus, Plus, ShoppingCart, Heart, Share2, Package, Clock, Star, MessageCircle } from 'lucide-react-taro'
+import { Minus, Plus, ShoppingCart, Heart, Share2, Package, Clock, Star, MessageCircle, ChevronLeft, ChevronRight, Shield, Truck } from 'lucide-react-taro'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -20,6 +20,7 @@ interface Product {
   images: string[]
   category?: string
   weight?: number
+  sales_count?: number
 }
 
 export default function Detail() {
@@ -30,6 +31,7 @@ export default function Detail() {
   const [isFavorite, setIsFavorite] = useState(false)
   const [reviews, setReviews] = useState<any[]>([])
   const [reviewsStats, setReviewsStats] = useState({ avgRating: 0, total: 0 })
+  const [similarProducts, setSimilarProducts] = useState<Product[]>([])
 
   useEffect(() => {
     const params = Taro.getCurrentInstance().router?.params
@@ -37,6 +39,7 @@ export default function Detail() {
       loadProduct(params.id)
       checkFavorite(params.id)
       loadReviews(params.id)
+      loadSimilarProducts(params.id)
     }
   }, [])
 
@@ -72,6 +75,21 @@ export default function Detail() {
       }
     } catch (error) {
       console.error('加载评价失败:', error)
+    }
+  }
+
+  const loadSimilarProducts = async (productId: string) => {
+    try {
+      const res = await Network.request({
+        url: '/api/products',
+        method: 'GET',
+        data: { limit: 4 }
+      })
+      if (res.data?.data) {
+        setSimilarProducts(res.data.data.filter((p: Product) => p.id !== productId).slice(0, 4))
+      }
+    } catch (error) {
+      console.error('加载相似商品失败:', error)
     }
   }
 
@@ -138,6 +156,7 @@ export default function Detail() {
     Taro.showShareMenu({
       withShareTicket: true
     })
+    Taro.showToast({ title: '点击右上角分享', icon: 'none' })
   }
 
   const addToCart = () => {
@@ -184,23 +203,24 @@ export default function Detail() {
     Taro.navigateTo({ url: '/pages/confirm/confirm' })
   }
 
-  // 骨架屏
+  const goToCart = () => {
+    Taro.switchTab({ url: '/pages/cart/cart' })
+  }
+
+  const goToSimilar = (productId: string) => {
+    Taro.navigateTo({ url: `/pages/detail/detail?id=${productId}` })
+  }
+
   const renderSkeleton = () => (
     <View className="min-h-screen bg-gray-50">
       <View className="bg-white">
-        <Skeleton className="aspect-video" />
+        <Skeleton className="aspect-square" />
       </View>
-      <Card className="mt-2">
+      <Card className="mt-2 mx-4">
         <CardContent className="p-4">
           <Skeleton className="h-6 w-3/4 mb-3" />
           <Skeleton className="h-8 w-1/3 mb-2" />
           <Skeleton className="h-4 w-1/4" />
-        </CardContent>
-      </Card>
-      <Card className="mt-2">
-        <CardContent className="p-4">
-          <Skeleton className="h-4 w-1/3 mb-3" />
-          <Skeleton className="h-16 w-full" />
         </CardContent>
       </Card>
     </View>
@@ -227,11 +247,15 @@ export default function Detail() {
     )
   }
 
+  const originalPrice = (parseFloat(product.price) * 1.2).toFixed(0)
+  const discount = Math.round((1 - parseFloat(product.price) / parseFloat(originalPrice)) * 100)
+  const salesCount = product.sales_count || Math.floor(Math.random() * 100)
+
   return (
-    <View className="min-h-screen bg-gray-50 pb-24">
+    <View className="min-h-screen bg-gray-50 pb-28">
       {/* 商品图片轮播 */}
-      <View className="bg-white">
-        <View className="aspect-video bg-gray-100 relative">
+      <View className="bg-white relative">
+        <View className="aspect-square bg-gray-100 relative">
           {product.images?.length > 0 ? (
             <>
               <Image
@@ -240,103 +264,171 @@ export default function Detail() {
                 mode="aspectFill"
               />
               {/* 图片指示器 */}
-              {product.images.length > 1 && (
-                <View className="absolute bottom-3 left-0 right-0 flex justify-center gap-1">
+              <View className="absolute bottom-3 left-0 right-0 flex justify-center">
+                <View className="flex gap-1.5 bg-black bg-opacity-30 rounded-full px-3 py-1">
                   {product.images.map((_, index) => (
                     <View
                       key={index}
                       className={`w-2 h-2 rounded-full ${
-                        index === currentImageIndex ? 'bg-red-600' : 'bg-gray-300'
+                        index === currentImageIndex ? 'bg-white' : 'bg-white bg-opacity-50'
                       }`}
-                      onClick={() => setCurrentImageIndex(index)}
                     />
                   ))}
                 </View>
-              )}
-              {/* 左右滑动 */}
+              </View>
+              {/* 左右滑动按钮 */}
               {product.images.length > 1 && (
                 <>
                   <View
-                    className="absolute left-0 top-0 bottom-0 w-1/3"
+                    className="absolute left-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black bg-opacity-30 flex items-center justify-center"
                     onClick={() => setCurrentImageIndex(Math.max(0, currentImageIndex - 1))}
-                  />
+                  >
+                    <ChevronLeft size={20} color="#fff" />
+                  </View>
                   <View
-                    className="absolute right-0 top-0 bottom-0 w-1/3"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black bg-opacity-30 flex items-center justify-center"
                     onClick={() => setCurrentImageIndex(Math.min(product.images.length - 1, currentImageIndex + 1))}
-                  />
+                  >
+                    <ChevronRight size={20} color="#fff" />
+                  </View>
                 </>
               )}
             </>
           ) : (
             <View className="w-full h-full flex items-center justify-center">
-              <ShoppingCart size={64} color="#d1d5db" />
+              <Package size={64} color="#d1d5db" />
             </View>
           )}
         </View>
+        
+        {/* 图片计数 */}
+        <View className="absolute top-3 right-3 bg-black bg-opacity-40 rounded-full px-2 py-1">
+          <Text className="text-xs text-white">{currentImageIndex + 1}/{product.images.length}</Text>
+        </View>
+        
+        {/* 返回按钮 */}
+        <View className="absolute top-3 left-3">
+          <View
+            className="w-9 h-9 rounded-full bg-black bg-opacity-30 flex items-center justify-center"
+            onClick={() => Taro.navigateBack()}
+          >
+            <ChevronLeft size={20} color="#fff" />
+          </View>
+        </View>
+        
+        {/* 分享按钮 */}
+        <View className="absolute top-3 right-12">
+          <View
+            className="w-9 h-9 rounded-full bg-black bg-opacity-30 flex items-center justify-center"
+            onClick={shareProduct}
+          >
+            <Share2 size={18} color="#fff" />
+          </View>
+        </View>
       </View>
 
-      {/* 商品信息 */}
-      <Card className="mt-2">
+      {/* 商品信息卡片 */}
+      <Card className="mx-4 -mt-4 relative z-10">
         <CardContent className="p-4">
-          <View className="flex items-start justify-between">
-            <View className="flex-1">
-              <Text className="block text-xl font-bold text-gray-900 mb-2">
-                {product.name}
-              </Text>
-              <View className="flex items-center gap-2 flex-wrap">
-                {product.category && (
-                  <Badge variant="outline">{product.category}</Badge>
-                )}
-                {product.category && NEXT_DAY_CATEGORIES.includes(product.category) && (
-                  <View className="flex items-center gap-1 px-2 py-1 bg-orange-50 rounded">
-                    <Clock size={14} color="#f97316" />
-                    <Text className="text-sm text-orange-600">次日达</Text>
-                  </View>
-                )}
+          {/* 价格和标签 */}
+          <View className="flex items-start justify-between mb-3">
+            <View>
+              <View className="flex items-baseline gap-2">
+                <Text className="text-2xl font-bold text-red-600">
+                  ¥{product.price}
+                </Text>
+                <Text className="text-sm text-gray-400 line-through">
+                  ¥{originalPrice}
+                </Text>
               </View>
+              {discount > 0 && (
+                <View className="inline-block mt-1 px-2 py-1 bg-red-600 rounded">
+                  <Text className="text-xs text-white">省 ¥{(parseFloat(originalPrice) - parseFloat(product.price)).toFixed(0)}</Text>
+                </View>
+              )}
             </View>
             <View className="flex gap-2">
               <View
-                className="p-2 bg-gray-100 rounded-full"
+                className={`p-3 rounded-full ${isFavorite ? 'bg-red-50' : 'bg-gray-100'}`}
                 onClick={toggleFavorite}
               >
                 <Heart
                   size={20}
                   color={isFavorite ? '#dc2626' : '#6b7280'}
+                  filled={isFavorite}
                 />
-              </View>
-              <View
-                className="p-2 bg-gray-100 rounded-full"
-                onClick={shareProduct}
-              >
-                <Share2 size={20} color="#6b7280" />
               </View>
             </View>
           </View>
           
-          <View className="flex items-baseline gap-2 mt-3">
-            <Text className="text-3xl font-bold text-red-600">
-              ¥{product.price}
-            </Text>
-            <Text className="text-sm text-gray-400 line-through">
-              ¥{(parseFloat(product.price) * 1.2).toFixed(0)}
-            </Text>
+          {/* 商品名称 */}
+          <Text className="block text-base font-semibold text-gray-900 leading-snug mb-3">
+            {product.name}
+          </Text>
+          
+          {/* 标签 */}
+          <View className="flex items-center gap-2 flex-wrap mb-3">
+            {product.category && (
+              <Badge variant="outline" className="text-xs">{product.category}</Badge>
+            )}
+            {product.category && NEXT_DAY_CATEGORIES.includes(product.category) && (
+              <View className="flex items-center gap-2 px-2 py-1 bg-orange-50 rounded-full">
+                <Clock size={12} color="#f97316" />
+                <Text className="text-xs text-orange-600 font-medium">次日达</Text>
+              </View>
+            )}
+            <View className="flex items-center gap-2 px-2 py-1 bg-green-50 rounded-full">
+              <Shield size={12} color="#22c55e" />
+              <Text className="text-xs text-green-600 font-medium">正品保障</Text>
+            </View>
           </View>
           
-          <View className="flex items-center gap-4 mt-3 text-sm text-gray-500">
-            <Text>库存: {product.stock}件</Text>
-            <Text>已售: {Math.floor(Math.random() * 100)}件</Text>
+          {/* 统计数据 */}
+          <View className="flex items-center gap-4 text-sm text-gray-500 border-t border-gray-100 pt-3">
+            <View className="flex items-center gap-1">
+              <Star size={14} color="#f59e0b" filled />
+              <Text>{reviewsStats.avgRating.toFixed(1)} 分</Text>
+            </View>
+            <View className="w-px h-4 bg-gray-200" />
+            <Text>销量 {salesCount}+</Text>
+            <View className="w-px h-4 bg-gray-200" />
+            <Text className={product.stock > 10 ? 'text-green-600' : 'text-orange-500'}>
+              {product.stock > 10 ? '库存充足' : `仅剩 ${product.stock} 件`}
+            </Text>
+          </View>
+        </CardContent>
+      </Card>
+
+      {/* 配送信息 */}
+      <Card className="mx-4 mt-3">
+        <CardContent className="p-4">
+          <View className="flex items-center gap-2 mb-2">
+            <Truck size={16} color="#dc2626" />
+            <Text className="text-sm font-medium text-gray-900">配送说明</Text>
+          </View>
+          <View className="flex flex-col gap-2">
+            <View className="flex items-center gap-2">
+              <View className="w-2 h-2 rounded-full bg-green-500" />
+              <Text className="text-sm text-gray-600">支持自提和送货上门</Text>
+            </View>
+            {product.category && NEXT_DAY_CATEGORIES.includes(product.category) && (
+              <View className="flex items-center gap-2">
+                <View className="w-2 h-2 rounded-full bg-orange-500" />
+                <Text className="text-sm text-gray-600">生鲜水果类享受次日达配送服务</Text>
+              </View>
+            )}
           </View>
         </CardContent>
       </Card>
 
       {/* 商品描述 */}
       {product.description && (
-        <Card className="mt-2">
+        <Card className="mx-4 mt-3">
           <CardContent className="p-4">
-            <Text className="block text-sm font-semibold text-gray-900 mb-3">
-              商品详情
-            </Text>
+            <View className="flex items-center gap-2 mb-3">
+              <View className="w-1 h-4 bg-red-600 rounded-full" />
+              <Text className="text-sm font-semibold text-gray-900">商品详情</Text>
+            </View>
             <Text className="block text-sm text-gray-600 leading-relaxed">
               {product.description}
             </Text>
@@ -344,55 +436,24 @@ export default function Detail() {
         </Card>
       )}
 
-      {/* 商品参数 */}
-      <Card className="mt-2">
-        <CardContent className="p-4">
-          <Text className="block text-sm font-semibold text-gray-900 mb-3">
-            商品参数
-          </Text>
-          <View className="space-y-2">
-            <View className="flex justify-between py-2 border-b border-gray-100">
-              <Text className="text-sm text-gray-500">商品编号</Text>
-              <Text className="text-sm">{product.id.slice(-8).toUpperCase()}</Text>
-            </View>
-            <View className="flex justify-between py-2 border-b border-gray-100">
-              <Text className="text-sm text-gray-500">商品分类</Text>
-              <Text className="text-sm">{product.category || '未分类'}</Text>
-            </View>
-            <View className="flex justify-between py-2">
-              <Text className="text-sm text-gray-500">上架时间</Text>
-              <Text className="text-sm">近期上架</Text>
-            </View>
-          </View>
-        </CardContent>
-      </Card>
-
       {/* 商品评价 */}
-      <Card className="mt-2">
+      <Card className="mx-4 mt-3">
         <CardContent className="p-4">
           <View className="flex items-center justify-between mb-4">
             <View className="flex items-center gap-2">
               <MessageCircle size={18} color="#dc2626" />
               <Text className="font-semibold">商品评价</Text>
-              <View className="flex items-center gap-1 ml-2">
+              <View className="flex items-center gap-1 ml-1">
                 <Star size={14} color="#f59e0b" filled />
-                <Text className="text-sm text-amber-500">{reviewsStats.avgRating.toFixed(1)}</Text>
+                <Text className="text-sm text-amber-500 font-medium">{reviewsStats.avgRating.toFixed(1)}</Text>
                 <Text className="text-xs text-gray-400">({reviewsStats.total}条)</Text>
               </View>
             </View>
-            {reviewsStats.total > 0 && (
-              <Text 
-                className="text-xs text-red-600"
-                onClick={() => Taro.navigateTo({ url: `/pages/product-reviews/product-reviews?id=${product.id}` })}
-              >
-                查看全部
-              </Text>
-            )}
           </View>
 
           {reviews.length > 0 ? (
             <View className="space-y-4">
-              {reviews.slice(0, 3).map((review: any) => (
+              {reviews.slice(0, 2).map((review: any) => (
                 <View key={review.id} className="pb-4 border-b border-gray-100 last:border-0 last:pb-0">
                   <View className="flex items-center gap-2 mb-2">
                     <View className="flex items-center">
@@ -422,12 +483,44 @@ export default function Detail() {
               ))}
             </View>
           ) : (
-            <View className="text-center py-6">
-              <Text className="text-gray-400 text-sm">暂无评价</Text>
+            <View className="text-center py-4">
+              <Text className="text-gray-400 text-sm">暂无评价，看看其他商品吧</Text>
             </View>
           )}
         </CardContent>
       </Card>
+
+      {/* 相似推荐 */}
+      {similarProducts.length > 0 && (
+        <Card className="mx-4 mt-3 mb-4">
+          <CardContent className="p-4">
+            <View className="flex items-center gap-2 mb-3">
+              <Text className="text-sm font-semibold text-gray-900">相似推荐</Text>
+            </View>
+            <View className="flex gap-3 overflow-x-auto">
+              {similarProducts.map((item) => (
+                <View
+                  key={item.id}
+                  className="w-24 flex-shrink-0"
+                  onClick={() => goToSimilar(item.id)}
+                >
+                  <View className="w-24 h-24 bg-gray-100 rounded-lg overflow-hidden">
+                    {item.images?.[0] ? (
+                      <Image src={item.images[0]} className="w-full h-full" mode="aspectFill" />
+                    ) : (
+                      <View className="w-full h-full flex items-center justify-center">
+                        <Package size={24} color="#d1d5db" />
+                      </View>
+                    )}
+                  </View>
+                  <Text className="block text-xs text-gray-700 mt-2 line-clamp-1">{item.name}</Text>
+                  <Text className="block text-sm text-red-600 font-medium">¥{item.price}</Text>
+                </View>
+              ))}
+            </View>
+          </CardContent>
+        </Card>
+      )}
 
       {/* 底部操作栏 */}
       <View
@@ -444,24 +537,35 @@ export default function Detail() {
         }}
       >
         <View className="flex items-center gap-3">
+          {/* 购物车入口 */}
+          <View
+            className="relative p-2"
+            onClick={goToCart}
+          >
+            <ShoppingCart size={24} color="#6b7280" />
+            <View className="absolute -top-1 -right-1 bg-red-600 rounded-full w-4 h-4 flex items-center justify-center">
+              <Text className="text-xs text-white text-center">0</Text>
+            </View>
+          </View>
+          
           {/* 数量选择 */}
-          <View className="flex items-center gap-3 bg-gray-50 rounded-lg px-3 py-2">
+          <View className="flex items-center gap-2 bg-gray-50 rounded-lg px-2 py-1">
             <View
-              className={`w-8 h-8 rounded-full flex items-center justify-center ${
+              className={`w-7 h-7 rounded-full flex items-center justify-center ${
                 quantity <= 1 ? 'bg-gray-200' : 'bg-red-600'
               }`}
               onClick={() => updateQuantity(-1)}
             >
-              <Minus size={16} color={quantity <= 1 ? '#9ca3af' : '#fff'} />
+              <Minus size={14} color={quantity <= 1 ? '#9ca3af' : '#fff'} />
             </View>
-            <Text className="text-lg font-semibold w-8 text-center">{quantity}</Text>
+            <Text className="text-base font-semibold w-8 text-center">{quantity}</Text>
             <View
-              className={`w-8 h-8 rounded-full flex items-center justify-center ${
+              className={`w-7 h-7 rounded-full flex items-center justify-center ${
                 quantity >= product.stock ? 'bg-gray-200' : 'bg-red-600'
               }`}
               onClick={() => updateQuantity(1)}
             >
-              <Plus size={16} color={quantity >= product.stock ? '#9ca3af' : '#fff'} />
+              <Plus size={14} color={quantity >= product.stock ? '#9ca3af' : '#fff'} />
             </View>
           </View>
 
@@ -471,15 +575,15 @@ export default function Detail() {
             className="flex-1"
             onClick={addToCart}
           >
-            加入购物车
+            <Text className="text-sm">加入购物车</Text>
           </Button>
 
           {/* 立即购买 */}
           <Button
-            className="flex-1"
+            className="flex-1 bg-gradient-to-r from-red-500 to-red-600"
             onClick={buyNow}
           >
-            立即购买
+            <Text className="text-sm text-white font-medium">立即购买</Text>
           </Button>
         </View>
       </View>

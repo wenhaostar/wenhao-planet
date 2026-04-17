@@ -1,7 +1,7 @@
 import { View, Text, Image } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useState, useEffect } from 'react'
-import { User, ChevronRight, Wallet, Ticket, Settings, Bell, ShoppingBag, MapPin, Heart, Headphones, LogOut, Star, Crown, MessageSquare, CircleAlert } from 'lucide-react-taro'
+import { User, ChevronRight, Ticket, Settings, Bell, MapPin, Heart, LogOut, Star, Crown, Calendar, Gift } from 'lucide-react-taro'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -30,6 +30,7 @@ interface PointsData {
   total_points: number
   member_level: number
   consecutive_days: number
+  signed_today?: boolean
 }
 
 export default function Profile() {
@@ -54,7 +55,6 @@ export default function Profile() {
     loadData()
   }, [])
 
-  // 页面显示时重新加载
   Taro.useDidShow(() => {
     loadData()
   })
@@ -80,7 +80,6 @@ export default function Profile() {
     if (savedUserInfo) {
       setUserInfo(savedUserInfo)
     } else {
-      // 游客模式
       let userId = Taro.getStorageSync('userId')
       if (!userId) {
         userId = `guest_${Date.now()}`
@@ -250,6 +249,32 @@ export default function Profile() {
     Taro.navigateTo({ url: '/pages/favorites/favorites' })
   }
 
+  const handleSignIn = async () => {
+    if (!isLoggedIn) {
+      Taro.showToast({ title: '请先登录', icon: 'none' })
+      return
+    }
+    
+    try {
+      const userId = Taro.getStorageSync('userId')
+      const res = await Network.request({
+        url: '/api/points/sign',
+        method: 'POST',
+        data: { user_id: userId }
+      })
+      
+      if (res.data?.code === 200) {
+        Taro.showToast({ title: '签到成功，获得1积分', icon: 'success' })
+        loadPointsData()
+      } else {
+        Taro.showToast({ title: res.data?.msg || '签到失败', icon: 'none' })
+      }
+    } catch (error) {
+      console.error('签到失败:', error)
+      Taro.showToast({ title: '签到失败', icon: 'none' })
+    }
+  }
+
   const handleLogout = () => {
     Taro.showModal({
       title: '提示',
@@ -267,7 +292,6 @@ export default function Profile() {
     })
   }
 
-  // 渲染骨架屏
   const renderSkeleton = () => (
     <View className="min-h-screen bg-gray-50">
       <View className="p-4">
@@ -282,33 +306,6 @@ export default function Profile() {
             </View>
           </CardContent>
         </Card>
-        <Card className="mb-4">
-          <CardContent className="p-4">
-            <View className="flex justify-around">
-              <View className="text-center">
-                <Skeleton className="h-6 w-16 mx-auto mb-1" />
-                <Skeleton className="h-4 w-10 mx-auto" />
-              </View>
-              <View className="text-center">
-                <Skeleton className="h-6 w-16 mx-auto mb-1" />
-                <Skeleton className="h-4 w-10 mx-auto" />
-              </View>
-            </View>
-          </CardContent>
-        </Card>
-        <Card className="mb-4">
-          <CardContent className="p-4">
-            <Skeleton className="h-5 w-24 mb-4" />
-            <View className="flex justify-around">
-              {[1, 2, 3, 4].map(i => (
-                <View key={i} className="text-center">
-                  <Skeleton className="w-10 h-10 rounded-full mx-auto mb-1" />
-                  <Skeleton className="h-4 w-12 mx-auto" />
-                </View>
-              ))}
-            </View>
-          </CardContent>
-        </Card>
       </View>
     </View>
   )
@@ -317,123 +314,136 @@ export default function Profile() {
     return renderSkeleton()
   }
 
-  return (
-    <View className="min-h-screen bg-gray-50">
-      {/* 顶部导航 */}
-      <View 
-        style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          zIndex: 50,
-          padding: '12px 16px',
-          backgroundColor: '#f9fafb'
-        }}
-        className="flex items-center justify-between"
-      >
-        <Text className="text-lg font-semibold">我的</Text>
-        <View className="flex items-center gap-3">
-          <View className="relative" onClick={goToNotifications}>
-            <Bell size={22} color="#6b7280" />
-            {unreadCount > 0 && (
-              <View className="absolute -top-1 -right-1 bg-red-600 rounded-full min-w-4 h-4 flex items-center justify-center px-1">
-                <Text className="text-xs text-white">{unreadCount > 99 ? '99+' : unreadCount}</Text>
-              </View>
-            )}
-          </View>
-          <View onClick={goToSettings}>
-            <Settings size={22} color="#6b7280" />
-          </View>
-        </View>
-      </View>
+  const memberLevels = ['普通会员', '铜牌会员', '银牌会员', '金牌会员', '钻石会员']
+  const memberDiscounts = [9.8, 9.5, 9.2, 9.0, 8.8]
+  const upgradeThresholds = [1000, 5000, 20000, 50000]
 
-      {/* 用户信息卡片 */}
-      <View className="pt-12">
-        <Card className="mx-4 mt-4">
-          <CardContent className="p-4">
-            <View className="flex items-center gap-4">
-              <View className="relative">
-                {userInfo.avatar ? (
-                  <Image
-                    src={userInfo.avatar}
-                    className="w-16 h-16 rounded-full"
-                    mode="aspectFill"
-                  />
-                ) : (
-                  <View className="w-16 h-16 rounded-full bg-gradient-to-br from-red-400 to-red-600 flex items-center justify-center">
-                    <User size={32} color="#fff" />
-                  </View>
-                )}
-                {isLoggedIn && (
-                  <View className="absolute bottom-0 right-0 bg-green-500 rounded-full p-1">
-                    <View className="w-2 h-2 rounded-full bg-white" />
-                  </View>
-                )}
-              </View>
-              <View className="flex-1">
-                <Text className="text-lg font-semibold">{userInfo.nickname}</Text>
-                <Text className="text-sm text-gray-500 mt-1">
-                  {isLoggedIn ? '微信用户' : '游客模式'}
-                </Text>
-              </View>
-              {!isLoggedIn ? (
-                <Button size="sm" onClick={goToLogin}>
-                  登录
-                </Button>
-              ) : (
-                <View onClick={handleLogout}>
-                  <LogOut size={20} color="#9ca3af" />
+  return (
+    <View className="min-h-screen bg-gray-50 pb-6">
+      {/* 顶部用户信息区 */}
+      <View className="bg-gradient-to-br from-red-500 to-red-600 px-4 pt-12 pb-8">
+        <View className="flex items-center justify-between mb-6">
+          <Text className="text-xl font-bold text-white">我的</Text>
+          <View className="flex items-center gap-4">
+            <View className="relative" onClick={goToNotifications}>
+              <Bell size={22} color="#fff" />
+              {unreadCount > 0 && (
+                <View className="absolute -top-1 -right-1 bg-white rounded-full min-w-4 h-4 flex items-center justify-center">
+                  <Text className="text-xs text-red-600">{unreadCount > 99 ? '99+' : unreadCount}</Text>
                 </View>
               )}
             </View>
-          </CardContent>
-        </Card>
+            <View onClick={goToSettings}>
+              <Settings size={22} color="#fff" />
+            </View>
+          </View>
+        </View>
+
+        {/* 用户信息卡片 */}
+        <View className="flex items-center gap-4 bg-white bg-opacity-20 rounded-2xl p-4">
+          <View className="relative">
+            {userInfo.avatar ? (
+              <Image
+                src={userInfo.avatar}
+                className="w-16 h-16 rounded-full border-2 border-white"
+                mode="aspectFill"
+              />
+            ) : (
+              <View className="w-16 h-16 rounded-full bg-white bg-opacity-30 flex items-center justify-center border-2 border-white">
+                <User size={32} color="#fff" />
+              </View>
+            )}
+            {isLoggedIn && (
+              <View className="absolute -bottom-1 -right-1 bg-green-500 rounded-full p-1 border-2 border-white">
+                <View className="w-2 h-2 rounded-full bg-white" />
+              </View>
+            )}
+          </View>
+          <View className="flex-1">
+            <Text className="text-lg font-bold text-white">{userInfo.nickname}</Text>
+            <Text className="text-sm text-white text-opacity-80 mt-1">
+              {isLoggedIn ? '会员用户' : '点击登录领取更多福利'}
+            </Text>
+          </View>
+          {!isLoggedIn ? (
+            <Button size="sm" className="bg-white text-red-600" onClick={goToLogin}>
+              <Text className="text-sm font-medium">登录</Text>
+            </Button>
+          ) : (
+            <View onClick={handleLogout}>
+              <LogOut size={20} color="#fff" />
+            </View>
+          )}
+        </View>
       </View>
 
       {/* 资产卡片 */}
-      <Card className="mx-4 mt-4">
+      <Card className="mx-4 -mt-6 relative z-10 shadow-lg">
         <CardContent className="p-4">
           <View className="flex justify-around">
             <View className="flex flex-col items-center" onClick={goToRecharge}>
-              <View className="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center mb-1">
-                <Wallet size={20} color="#dc2626" />
-              </View>
-              <Text className="text-xl font-bold">¥{balance?.balance || '0.00'}</Text>
-              <Text className="text-xs text-gray-500">余额</Text>
+              <Text className="text-2xl font-bold text-gray-900">¥{balance?.balance || '0.00'}</Text>
+              <Text className="text-xs text-gray-500 mt-1">余额</Text>
             </View>
             
             <View className="w-px bg-gray-200" />
             
             <View className="flex flex-col items-center" onClick={goToPoints}>
-              <View className="w-10 h-10 rounded-full bg-amber-100 flex items-center justify-center mb-1">
-                <Star size={20} color="#f59e0b" />
+              <View className="flex items-center gap-1">
+                <Text className="text-2xl font-bold text-amber-500">{pointsData?.points || 0}</Text>
+                <Star size={16} color="#f59e0b" filled />
               </View>
-              <Text className="text-xl font-bold">{pointsData?.points || 0}</Text>
-              <Text className="text-xs text-gray-500">积分</Text>
+              <Text className="text-xs text-gray-500 mt-1">积分</Text>
             </View>
             
             <View className="w-px bg-gray-200" />
             
             <View className="flex flex-col items-center" onClick={goToCoupons}>
-              <View className="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center mb-1 relative">
-                <Ticket size={20} color="#dc2626" />
+              <View className="relative">
+                <Text className="text-2xl font-bold text-red-600">{couponCount}</Text>
                 {couponCount > 0 && (
-                  <View className="absolute -top-1 -right-1 bg-red-600 rounded-full w-5 h-5 flex items-center justify-center">
+                  <View className="absolute -top-1 -right-3 bg-red-600 rounded-full min-w-4 h-4 flex items-center justify-center px-1">
                     <Text className="text-xs text-white">{couponCount > 99 ? '99+' : couponCount}</Text>
                   </View>
                 )}
               </View>
-              <Text className="text-xl font-bold">{couponCount}</Text>
-              <Text className="text-xs text-gray-500">优惠券</Text>
+              <Text className="text-xs text-gray-500 mt-1">优惠券</Text>
             </View>
           </View>
+          
+          {/* 签到入口 */}
+          {isLoggedIn && (
+            <View className="mt-4 pt-3 border-t border-gray-100">
+              <View className="flex items-center justify-between">
+                <View className="flex items-center gap-2">
+                  <Calendar size={16} color="#22c55e" />
+                  <Text className="text-sm text-gray-600">每日签到</Text>
+                  {pointsData?.consecutive_days && pointsData.consecutive_days > 0 && (
+                    <Badge variant="outline" className="text-xs bg-green-50 text-green-600 border-green-200">
+                      连续{pointsData.consecutive_days}天
+                    </Badge>
+                  )}
+                </View>
+                <View className="flex items-center gap-2">
+                  {pointsData?.signed_today ? (
+                    <View className="px-3 py-1 bg-gray-100 rounded-full">
+                      <Text className="text-xs text-gray-500">已签到</Text>
+                    </View>
+                  ) : (
+                    <Button size="sm" className="bg-green-500" onClick={handleSignIn}>
+                      <Text className="text-xs text-white">签到+1积分</Text>
+                    </Button>
+                  )}
+                </View>
+              </View>
+            </View>
+          )}
         </CardContent>
       </Card>
 
       {/* 会员等级卡片 */}
-      {pointsData && (
-        <Card className="mx-4 mt-4 bg-gradient-to-r from-red-500 to-red-600" onClick={goToPoints}>
+      {isLoggedIn && pointsData && (
+        <Card className="mx-4 mt-3 bg-gradient-to-r from-amber-500 to-orange-500 shadow-md">
           <CardContent className="p-4">
             <View className="flex items-center justify-between">
               <View className="flex items-center gap-3">
@@ -443,40 +453,41 @@ export default function Profile() {
                 <View>
                   <View className="flex items-center gap-2">
                     <Text className="text-lg font-bold text-white">
-                      {['普通会员', '铜牌会员', '银牌会员', '金牌会员', '钻石会员'][pointsData.member_level]}
+                      {memberLevels[pointsData.member_level]}
                     </Text>
+                    <Badge className="bg-white bg-opacity-20 text-white border-0">
+                      {memberDiscounts[pointsData.member_level]}折
+                    </Badge>
                   </View>
                   <Text className="text-sm text-white text-opacity-80">
-                    享受{[9.8, 9.5, 9.2, 9.0, 8.8][pointsData.member_level]}折优惠
+                    累计 {pointsData.total_points} 积分
                   </Text>
                 </View>
               </View>
-              <ChevronRight size={20} color="#fff" />
-            </View>
-            <View className="mt-3">
-              <View className="flex items-center justify-between mb-1">
-                <Text className="text-xs text-white text-opacity-80">累计积分 {pointsData.total_points}</Text>
-                <Text className="text-xs text-white text-opacity-80">
-                  {pointsData.member_level < 4 && `升级还需 ${[1000, 5000, 20000, 50000][pointsData.member_level] - pointsData.total_points} 积分`}
-                </Text>
+              <View className="flex flex-col items-end">
+                {pointsData.member_level < 4 && (
+                  <>
+                    <Text className="text-xs text-white text-opacity-80">
+                      升级还需 {upgradeThresholds[pointsData.member_level] - pointsData.total_points}
+                    </Text>
+                    <View className="w-24 h-2 bg-white bg-opacity-20 rounded-full mt-1 overflow-hidden">
+                      <View 
+                        className="h-full bg-white rounded-full" 
+                        style={{ 
+                          width: `${Math.min(100, (pointsData.total_points / upgradeThresholds[pointsData.member_level]) * 100)}%` 
+                        }}
+                      />
+                    </View>
+                  </>
+                )}
               </View>
-              {pointsData.member_level < 4 && (
-                <View className="h-2 bg-white bg-opacity-20 rounded-full overflow-hidden">
-                  <View 
-                    className="h-full bg-white rounded-full" 
-                    style={{ 
-                      width: `${Math.min(100, (pointsData.total_points / [1000, 5000, 20000, 50000][pointsData.member_level]) * 100)}%` 
-                    }}
-                  />
-                </View>
-              )}
             </View>
           </CardContent>
         </Card>
       )}
 
       {/* 订单统计 */}
-      <Card className="mx-4 mt-4">
+      <Card className="mx-4 mt-3">
         <CardContent className="p-4">
           <View className="flex items-center justify-between mb-4">
             <Text className="font-semibold">我的订单</Text>
@@ -487,193 +498,110 @@ export default function Profile() {
           </View>
           
           <View className="flex justify-around py-2">
-            <View 
-              className="flex flex-col items-center"
-              onClick={() => goToOrders('pending')}
-            >
-              <View className="relative">
-                <View className="w-12 h-12 rounded-full bg-orange-100 flex items-center justify-center">
-                  <ShoppingBag size={22} color="#f59e0b" />
-                </View>
-                {orderStats.pending > 0 && (
-                  <View className="absolute -top-1 -right-1 bg-red-600 rounded-full w-5 h-5 flex items-center justify-center">
-                    <Text className="text-xs text-white">{orderStats.pending > 99 ? '99+' : orderStats.pending}</Text>
+            {[
+              { key: 'pending', label: '待支付', color: 'from-orange-400 to-orange-500', icon: '💰' },
+              { key: 'paid', label: '待发货', color: 'from-blue-400 to-blue-500', icon: '📦' },
+              { key: 'shipped', label: '已发货', color: 'from-purple-400 to-purple-500', icon: '🚚' },
+              { key: 'completed', label: '已完成', color: 'from-green-400 to-green-500', icon: '✅' },
+            ].map((item) => (
+              <View 
+                key={item.key}
+                className="flex flex-col items-center"
+                onClick={() => goToOrders(item.key)}
+              >
+                <View className="relative">
+                  <View className={`w-12 h-12 rounded-2xl bg-gradient-to-br ${item.color} flex items-center justify-center shadow-sm`}>
+                    <Text className="text-xl">{item.icon}</Text>
                   </View>
-                )}
-              </View>
-              <Text className="text-xs text-gray-600 mt-2">待支付</Text>
-            </View>
-            
-            <View 
-              className="flex flex-col items-center"
-              onClick={() => goToOrders('paid')}
-            >
-              <View className="w-12 h-12 rounded-full bg-blue-100 flex items-center justify-center">
-                <ShoppingBag size={22} color="#3b82f6" />
-              </View>
-              <Text className="text-xs text-gray-600 mt-2">已支付</Text>
-            </View>
-            
-            <View 
-              className="flex flex-col items-center"
-              onClick={() => goToOrders('shipped')}
-            >
-              <View className="relative">
-                <View className="w-12 h-12 rounded-full bg-purple-100 flex items-center justify-center">
-                  <ShoppingBag size={22} color="#8b5cf6" />
+                  {orderStats[item.key as keyof OrderStats] > 0 && (
+                    <View className="absolute -top-1 -right-1 bg-red-600 rounded-full w-5 h-5 flex items-center justify-center shadow">
+                      <Text className="text-xs text-white">{orderStats[item.key as keyof OrderStats] > 99 ? '99+' : orderStats[item.key as keyof OrderStats]}</Text>
+                    </View>
+                  )}
                 </View>
-                {orderStats.shipped > 0 && (
-                  <View className="absolute -top-1 -right-1 bg-red-600 rounded-full w-5 h-5 flex items-center justify-center">
-                    <Text className="text-xs text-white">{orderStats.shipped > 99 ? '99+' : orderStats.shipped}</Text>
-                  </View>
-                )}
+                <Text className="text-xs text-gray-600 mt-2">{item.label}</Text>
               </View>
-              <Text className="text-xs text-gray-600 mt-2">已发货</Text>
-            </View>
-            
-            <View 
-              className="flex flex-col items-center"
-              onClick={() => goToOrders('completed')}
-            >
-              <View className="w-12 h-12 rounded-full bg-green-100 flex items-center justify-center">
-                <ShoppingBag size={22} color="#22c55e" />
-              </View>
-              <Text className="text-xs text-gray-600 mt-2">已完成</Text>
-            </View>
+            ))}
           </View>
         </CardContent>
       </Card>
 
-      {/* 功能菜单 */}
-      <Card className="mx-4 mt-4">
-        <CardContent className="p-0">
-          <View
-            className="flex items-center justify-between p-4 border-b border-gray-100"
-            onClick={goToAddress}
-          >
-            <View className="flex items-center gap-3">
-              <View className="w-8 h-8 rounded-lg bg-blue-100 flex items-center justify-center">
-                <MapPin size={18} color="#3b82f6" />
-              </View>
-              <Text>收货地址</Text>
-            </View>
-            <ChevronRight size={18} color="#9ca3af" />
+      {/* 特色服务 */}
+      <Card className="mx-4 mt-3">
+        <CardContent className="p-4">
+          <View className="flex items-center gap-2 mb-3">
+            <Gift size={16} color="#dc2626" />
+            <Text className="font-semibold">特色服务</Text>
           </View>
-
-          <View
-            className="flex items-center justify-between p-4 border-b border-gray-100"
-            onClick={goToFavorites}
-          >
-            <View className="flex items-center gap-3">
-              <View className="w-8 h-8 rounded-lg bg-red-100 flex items-center justify-center">
-                <Heart size={18} color="#dc2626" />
+          <View className="grid grid-cols-4 gap-3">
+            <View className="flex flex-col items-center" onClick={goToFavorites}>
+              <View className="w-12 h-12 rounded-2xl bg-red-50 flex items-center justify-center mb-1">
+                <Heart size={22} color="#dc2626" />
               </View>
-              <Text>我的收藏</Text>
+              <Text className="text-xs text-gray-600">我的收藏</Text>
             </View>
-            <ChevronRight size={18} color="#9ca3af" />
-          </View>
-
-          <View
-            className="flex items-center justify-between p-4 border-b border-gray-100"
-            onClick={goToCoupons}
-          >
-            <View className="flex items-center gap-3">
-              <View className="w-8 h-8 rounded-lg bg-orange-100 flex items-center justify-center">
-                <Ticket size={18} color="#f59e0b" />
+            <View className="flex flex-col items-center" onClick={goToAddress}>
+              <View className="w-12 h-12 rounded-2xl bg-blue-50 flex items-center justify-center mb-1">
+                <MapPin size={22} color="#3b82f6" />
               </View>
-              <Text>优惠券</Text>
+              <Text className="text-xs text-gray-600">收货地址</Text>
             </View>
-            <View className="flex items-center gap-2">
-              {couponCount > 0 && (
-                <Badge variant="destructive">{couponCount}张可用</Badge>
-              )}
-              <ChevronRight size={18} color="#9ca3af" />
-            </View>
-          </View>
-
-          <View
-            className="flex items-center justify-between p-4"
-            onClick={goToRecharge}
-          >
-            <View className="flex items-center gap-3">
-              <View className="w-8 h-8 rounded-lg bg-green-100 flex items-center justify-center">
-                <Wallet size={18} color="#22c55e" />
+            <View className="flex flex-col items-center" onClick={goToPoints}>
+              <View className="w-12 h-12 rounded-2xl bg-amber-50 flex items-center justify-center mb-1">
+                <Star size={22} color="#f59e0b" />
               </View>
-              <Text>充值中心</Text>
+              <Text className="text-xs text-gray-600">积分中心</Text>
             </View>
-            <ChevronRight size={18} color="#9ca3af" />
+            <View className="flex flex-col items-center" onClick={goToCoupons}>
+              <View className="w-12 h-12 rounded-2xl bg-orange-50 flex items-center justify-center mb-1">
+                <Ticket size={22} color="#f97316" />
+              </View>
+              <Text className="text-xs text-gray-600">优惠券</Text>
+            </View>
           </View>
         </CardContent>
       </Card>
 
       {/* 其他功能 */}
-      <Card className="mx-4 mt-4">
+      <Card className="mx-4 mt-3">
         <CardContent className="p-0">
-          <View
-            className="flex items-center justify-between p-4 border-b border-gray-100"
-            onClick={() => Taro.navigateTo({ url: '/pages/customer-service/customer-service' })}
-          >
-            <View className="flex items-center gap-3">
-              <View className="w-8 h-8 rounded-lg bg-purple-100 flex items-center justify-center">
-                <Headphones size={18} color="#8b5cf6" />
+          {[
+            { icon: '🎧', label: '客服中心', color: 'bg-purple-50 text-purple-500', path: '/pages/customer-service/customer-service' },
+            { icon: '💬', label: '意见栏', color: 'bg-orange-50 text-orange-500', path: '/pages/suggestions/suggestions' },
+            { icon: '📝', label: '投诉建议', color: 'bg-red-50 text-red-500', path: '/pages/complaint/index' },
+            { icon: '⚙️', label: '设置', color: 'bg-gray-50 text-gray-500', path: '/pages/settings/settings' },
+          ].map((item, index) => (
+            <View
+              key={item.label}
+              className={`flex items-center justify-between p-4 ${index < 3 ? 'border-b border-gray-100' : ''}`}
+              onClick={() => Taro.navigateTo({ url: item.path })}
+            >
+              <View className="flex items-center gap-3">
+                <View className={`w-8 h-8 rounded-lg ${item.color} flex items-center justify-center`}>
+                  <Text className="text-base">{item.icon}</Text>
+                </View>
+                <Text>{item.label}</Text>
               </View>
-              <Text>客服中心</Text>
+              <ChevronRight size={18} color="#9ca3af" />
             </View>
-            <ChevronRight size={18} color="#9ca3af" />
-          </View>
-
-          <View
-            className="flex items-center justify-between p-4 border-b border-gray-100"
-            onClick={() => Taro.navigateTo({ url: '/pages/suggestions/suggestions' })}
-          >
-            <View className="flex items-center gap-3">
-              <View className="w-8 h-8 rounded-lg bg-orange-100 flex items-center justify-center">
-                <MessageSquare size={18} color="#f59e0b" />
-              </View>
-              <Text>意见栏</Text>
-            </View>
-            <ChevronRight size={18} color="#9ca3af" />
-          </View>
-
-          <View
-            className="flex items-center justify-between p-4 border-b border-gray-100"
-            onClick={() => Taro.navigateTo({ url: '/pages/complaint/index' })}
-          >
-            <View className="flex items-center gap-3">
-              <View className="w-8 h-8 rounded-lg bg-red-100 flex items-center justify-center">
-                <CircleAlert size={18} color="#ef4444" />
-              </View>
-              <Text>投诉与建议</Text>
-            </View>
-            <ChevronRight size={18} color="#9ca3af" />
-          </View>
-
-          <View
-            className="flex items-center justify-between p-4"
-            onClick={goToSettings}
-          >
-            <View className="flex items-center gap-3">
-              <View className="w-8 h-8 rounded-lg bg-gray-100 flex items-center justify-center">
-                <Settings size={18} color="#6b7280" />
-              </View>
-              <Text>设置</Text>
-            </View>
-            <ChevronRight size={18} color="#9ca3af" />
-          </View>
+          ))}
         </CardContent>
       </Card>
 
       {/* 登录提示 */}
       {!isLoggedIn && (
-        <Card className="mx-4 mt-4 mb-4 border-2 border-red-200 bg-red-50">
+        <Card className="mx-4 mt-3 mb-4 border-2 border-red-200 bg-red-50">
           <CardContent className="p-4">
             <View className="flex items-center justify-between">
               <View className="flex-1" style={{ marginRight: '8px' }}>
-                <Text className="font-semibold text-red-600">登录领取优惠券</Text>
-                <Text className="text-sm text-gray-600 mt-1">新用户登录即送3元无门槛优惠券</Text>
+                <View className="flex items-center gap-2">
+                  <Gift size={18} color="#dc2626" />
+                  <Text className="font-semibold text-red-600">新用户福利</Text>
+                </View>
+                <Text className="text-sm text-gray-600 mt-1">登录即送3元无门槛优惠券</Text>
               </View>
-              <Button size="sm" onClick={goToLogin}>
-                立即登录
+              <Button size="sm" className="bg-gradient-to-r from-red-500 to-red-600" onClick={goToLogin}>
+                <Text className="text-white text-sm font-medium">立即登录</Text>
               </Button>
             </View>
           </CardContent>
