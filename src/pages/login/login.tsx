@@ -212,9 +212,19 @@ export default function Login() {
           <View className="flex-1 pt-1">
             <Text className="text-xs text-gray-500">
               登录即表示同意
-              <Text className="text-red-600">《用户协议》</Text>
-              和
-              <Text className="text-red-600">《隐私政策》</Text>
+            </Text>
+            <Text
+              className="text-xs text-red-600"
+              onClick={() => Taro.navigateTo({ url: '/pages/agreement/index' })}
+            >
+              《用户协议》
+            </Text>
+            <Text className="text-xs text-gray-500">和</Text>
+            <Text
+              className="text-xs text-red-600"
+              onClick={() => Taro.navigateTo({ url: '/pages/privacy/index' })}
+            >
+              《隐私政策》
             </Text>
           </View>
         </View>

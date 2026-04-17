@@ -27,6 +27,8 @@ export default defineAppConfig({
     'pages/merchant/manage/manage',
     'pages/merchant/dashboard/dashboard',
     'pages/merchant/notifications/index',
+    'pages/agreement/index',
+    'pages/privacy/index',
   ],
   window: {
     backgroundTextStyle: 'light',
