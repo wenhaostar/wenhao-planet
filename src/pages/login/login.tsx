@@ -64,7 +64,7 @@ export default function Login() {
     return true
   }
 
-  // 一键登录
+  // 自定义登录（昵称+头像）
   const handleLogin = async () => {
     if (!agreed) {
       Taro.showToast({ title: '请先同意用户协议', icon: 'none' })
@@ -92,7 +92,8 @@ export default function Login() {
         Taro.setStorageSync('userId', user.id)
         Taro.setStorageSync('userInfo', {
           nickname: user.nickname || nickname.trim(),
-          avatar: user.avatar || avatar
+          avatar: user.avatar || avatar,
+          phone: user.phone || ''
         })
         Taro.setStorageSync('isLoggedIn', true)
         
@@ -111,7 +112,57 @@ export default function Login() {
     }
   }
 
-  const skipLogin = () => {
+  // 一键登录（自动生成昵称）
+  const handleQuickLogin = async () => {
+    if (!agreed) {
+      Taro.showToast({ title: '请先同意用户协议', icon: 'none' })
+      return
+    }
+
+    try {
+      setLoading(true)
+      
+      // 自动生成随机昵称
+      const randomNickname = `用户${Math.random().toString(36).slice(2, 8)}`
+      
+      const res = await Network.request({
+        url: '/api/users/login/custom',
+        method: 'POST',
+        data: { 
+          nickname: randomNickname,
+          avatar: ''
+        }
+      })
+
+      console.log('一键登录响应:', res.data)
+
+      if (res.data?.code === 200 && res.data?.data) {
+        const user = res.data.data
+        Taro.setStorageSync('userId', user.id)
+        Taro.setStorageSync('userInfo', {
+          nickname: user.nickname || randomNickname,
+          avatar: user.avatar || '',
+          phone: user.phone || ''
+        })
+        Taro.setStorageSync('isLoggedIn', true)
+        
+        Taro.showToast({ title: '登录成功', icon: 'success' })
+        setTimeout(() => {
+          Taro.switchTab({ url: '/pages/profile/profile' })
+        }, 1000)
+      } else {
+        Taro.showToast({ title: res.data?.msg || '登录失败', icon: 'none' })
+      }
+    } catch (error) {
+      console.error('一键登录失败:', error)
+      Taro.showToast({ title: '登录失败，请重试', icon: 'none' })
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  // 游客跳过登录
+  const handleSkipLogin = () => {
     Taro.showModal({
       title: '提示',
       content: '游客模式下部分功能受限，建议登录后使用',
@@ -130,7 +181,7 @@ export default function Login() {
   return (
     <View className="min-h-screen bg-gradient-to-b from-red-50 to-gray-50 flex flex-col">
       {/* Logo区域 */}
-      <View className="flex flex-col items-center pt-16 pb-8">
+      <View className="flex flex-col items-center pt-12 pb-6">
         <View className="w-20 h-20 rounded-2xl bg-gradient-to-br from-red-500 to-red-600 flex items-center justify-center shadow-lg">
           <Text className="text-white text-3xl font-bold">购</Text>
         </View>
@@ -139,30 +190,61 @@ export default function Login() {
       </View>
 
       {/* 登录卡片 */}
-      <View className="px-4">
+      <View className="px-4 flex-1">
         <Card className="shadow-lg">
           <CardContent className="p-5">
-            {/* 头像选择 */}
-            <View className="flex flex-col items-center mb-6">
-              <View className="relative" onClick={chooseLocalAvatar}>
-                {avatar ? (
-                  <Image src={avatar} className="w-20 h-20 rounded-full" mode="aspectFill" />
-                ) : (
-                  <View className="w-20 h-20 rounded-full bg-gray-100 flex items-center justify-center">
-                    <User size={40} color="#9ca3af" />
-                  </View>
-                )}
-                <View className="absolute -bottom-1 -right-1 w-7 h-7 bg-red-500 rounded-full flex items-center justify-center">
-                  <Camera size={14} color="#fff" />
-                </View>
+            {/* 快捷登录按钮 */}
+            <View className="mb-5">
+              <View className="text-center mb-3">
+                <Text className="text-sm text-gray-500">快捷登录</Text>
               </View>
-              <Text className="text-xs text-gray-400 mt-2">点击设置头像（选填）</Text>
+              
+              {/* 一键登录按钮 */}
+              <Button
+                className="w-full bg-green-500 hover:bg-green-600"
+                onClick={handleQuickLogin}
+                disabled={loading}
+              >
+                <Text className="text-white font-medium">
+                  {loading ? '登录中...' : '一键登录（自动生成昵称）'}
+                </Text>
+              </Button>
+              
+              <Text className="block text-xs text-gray-400 text-center mt-2">
+                无需设置，一键即可登录
+              </Text>
             </View>
 
-            {/* 昵称输入 */}
+            {/* 分隔线 */}
+            <View className="flex items-center gap-3 my-4">
+              <View className="flex-1 h-px bg-gray-200" />
+              <Text className="text-xs text-gray-400">或</Text>
+              <View className="flex-1 h-px bg-gray-200" />
+            </View>
+
+            {/* 自定义登录 */}
             <View className="mb-4">
-              <Text className="text-sm text-gray-600 mb-2 text-center">设置昵称</Text>
-              <View className="bg-gray-50 rounded-xl px-4 py-3">
+              <Text className="block text-sm text-gray-600 mb-3 text-center">自定义登录</Text>
+              
+              {/* 头像选择 */}
+              <View className="flex flex-col items-center mb-4">
+                <View className="relative" onClick={chooseLocalAvatar}>
+                  {avatar ? (
+                    <Image src={avatar} className="w-16 h-16 rounded-full" mode="aspectFill" />
+                  ) : (
+                    <View className="w-16 h-16 rounded-full bg-gray-100 flex items-center justify-center">
+                      <User size={32} color="#9ca3af" />
+                    </View>
+                  )}
+                  <View className="absolute -bottom-1 -right-1 w-6 h-6 bg-red-500 rounded-full flex items-center justify-center">
+                    <Camera size={12} color="#fff" />
+                  </View>
+                </View>
+                <Text className="text-xs text-gray-400 mt-2">点击设置头像（选填）</Text>
+              </View>
+              
+              {/* 昵称输入 */}
+              <View className="bg-gray-50 rounded-xl px-4 py-3 mb-2">
                 <Input
                   className="w-full text-center"
                   placeholder="请输入昵称（2-20字符）"
@@ -176,70 +258,71 @@ export default function Login() {
                 />
               </View>
               {nicknameError && (
-                <Text className="text-xs text-red-500 text-center mt-1">{nicknameError}</Text>
+                <Text className="text-xs text-red-500 text-center mb-2">{nicknameError}</Text>
               )}
+              
+              <Button
+                className="w-full"
+                onClick={handleLogin}
+                disabled={loading}
+              >
+                <Text className="text-white font-medium">
+                  {loading ? '登录中...' : '确认登录'}
+                </Text>
+              </Button>
             </View>
 
-            {/* 登录按钮 */}
-            <Button
-              className="w-full py-3 text-base"
-              onClick={handleLogin}
-              disabled={loading}
-            >
-              {loading ? '登录中...' : '立即登录'}
-            </Button>
-
             {/* 安全提示 */}
-            <View className="flex items-center justify-center gap-2 mt-3">
+            <View className="flex items-center justify-center gap-2 mt-2">
               <Shield size={14} color="#9ca3af" />
               <Text className="text-xs text-gray-500">信息安全有保障</Text>
             </View>
           </CardContent>
         </Card>
-      </View>
 
-      {/* 协议勾选 */}
-      <View className="px-4 mt-4">
-        <View className="flex items-start gap-2">
-          <View 
-            className={`w-5 h-5 rounded flex items-center justify-center mt-1 ${
-              agreed ? 'bg-red-500' : 'bg-gray-200'
-            }}`}
-            onClick={() => setAgreed(!agreed)}
-          >
-            {agreed && <Text className="text-white text-xs">✓</Text>}
-          </View>
-          <View className="flex-1 pt-1">
-            <Text className="text-xs text-gray-500">
-              登录即表示同意
-            </Text>
-            <Text
-              className="text-xs text-red-600"
-              onClick={() => Taro.navigateTo({ url: '/pages/agreement/index' })}
+        {/* 协议勾选 */}
+        <View className="mt-4">
+          <View className="flex items-start gap-2">
+            <View 
+              className={`w-5 h-5 rounded flex items-center justify-center mt-1 ${
+                agreed ? 'bg-red-500' : 'bg-gray-200'
+              }`}
+              onClick={() => setAgreed(!agreed)}
             >
-              《用户协议》
-            </Text>
-            <Text className="text-xs text-gray-500">和</Text>
-            <Text
-              className="text-xs text-red-600"
-              onClick={() => Taro.navigateTo({ url: '/pages/privacy/index' })}
-            >
-              《隐私政策》
-            </Text>
+              {agreed && <Text className="text-white text-xs">✓</Text>}
+            </View>
+            <View className="flex-1 pt-1">
+              <Text className="text-xs text-gray-500">
+                登录即表示同意
+              </Text>
+              <Text
+                className="text-xs text-red-600"
+                onClick={() => Taro.navigateTo({ url: '/pages/agreement/index' })}
+              >
+                《用户协议》
+              </Text>
+              <Text className="text-xs text-gray-500">和</Text>
+              <Text
+                className="text-xs text-red-600"
+                onClick={() => Taro.navigateTo({ url: '/pages/privacy/index' })}
+              >
+                《隐私政策》
+              </Text>
+            </View>
           </View>
         </View>
-      </View>
 
-      {/* 游客模式 */}
-      <View className="flex-1 flex flex-col justify-end pb-8">
-        <View className="text-center" onClick={skipLogin}>
-          <Text className="text-sm text-gray-500">暂不登录，先逛逛</Text>
-        </View>
-        <View className="flex items-center justify-center gap-1 mt-4">
-          <View className="bg-red-100 px-2 py-1 rounded">
-            <Text className="text-xs text-red-600">新用户福利</Text>
+        {/* 游客模式 */}
+        <View className="mt-6 pb-8">
+          <View className="text-center" onClick={handleSkipLogin}>
+            <Text className="text-sm text-gray-500">暂不登录，先逛逛</Text>
           </View>
-          <Text className="text-xs text-gray-600">登录即送3元无门槛优惠券</Text>
+          <View className="flex items-center justify-center gap-1 mt-3">
+            <View className="bg-red-100 px-2 py-1 rounded">
+              <Text className="text-xs text-red-600">新用户福利</Text>
+            </View>
+            <Text className="text-xs text-gray-600">登录即送3元无门槛优惠券</Text>
+          </View>
         </View>
       </View>
     </View>
