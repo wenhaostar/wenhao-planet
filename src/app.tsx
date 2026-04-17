@@ -13,6 +13,25 @@ const App = ({ children }: PropsWithChildren) => {
   const [showPopup, setShowPopup] = useState(false);
 
   useEffect(() => {
+    // 检查隐私协议设置（微信小程序）
+    const checkPrivacySetting = () => {
+      // @ts-ignore
+      if (typeof wx !== 'undefined' && wx.getPrivacySetting) {
+        // @ts-ignore
+        wx.getPrivacySetting({
+          success: (res) => {
+            // 如果需要授权，微信会在调用相关 API 时自动弹出授权框
+            console.log('隐私协议检测结果:', res.needAuthorization ? '需要授权' : '无需授权');
+          },
+          fail: () => {
+            // 接口失败，可能是非微信环境
+          }
+        });
+      }
+    };
+
+    checkPrivacySetting();
+
     // 检查是否已经关闭过弹窗（当天）
     const lastDismissed = Taro.getStorageSync(SUGGESTION_POPUP_KEY);
     const today = new Date().toDateString();
