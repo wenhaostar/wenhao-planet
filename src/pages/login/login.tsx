@@ -1,144 +1,23 @@
 import { View, Text, Image } from '@tarojs/components'
 import Taro from '@tarojs/taro'
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { User, Shield, Camera } from 'lucide-react-taro'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Network } from '@/network'
 
-type LoginMode = 'quick' | 'phone' | 'custom'
+type LoginMode = 'quick' | 'custom'
 
 export default function Login() {
   const [loading, setLoading] = useState(false)
   const [agreed, setAgreed] = useState(false)
   const [loginMode, setLoginMode] = useState<LoginMode>('quick')
   
-  // 手机验证码登录状态
-  const [phone, setPhone] = useState('')
-  const [code, setCode] = useState('')
-  const [countdown, setCountdown] = useState(0)
-  const [phoneError, setPhoneError] = useState('')
-  const [codeError, setCodeError] = useState('')
-  
   // 自定义登录状态
   const [avatar, setAvatar] = useState('')
   const [nickname, setNickname] = useState('')
   const [nicknameError, setNicknameError] = useState('')
-
-  // 倒计时效果
-  useEffect(() => {
-    if (countdown > 0) {
-      const timer = setTimeout(() => setCountdown(countdown - 1), 1000)
-      return () => clearTimeout(timer)
-    }
-  }, [countdown])
-
-  // 验证手机号
-  const validatePhone = (value: string) => {
-    if (!value.trim()) {
-      setPhoneError('请输入手机号')
-      return false
-    }
-    if (!/^1[3-9]\d{9}$/.test(value)) {
-      setPhoneError('手机号格式不正确')
-      return false
-    }
-    setPhoneError('')
-    return true
-  }
-
-  // 验证验证码
-  const validateCode = (value: string) => {
-    if (!value.trim()) {
-      setCodeError('请输入验证码')
-      return false
-    }
-    if (value.length !== 6) {
-      setCodeError('验证码为6位数字')
-      return false
-    }
-    setCodeError('')
-    return true
-  }
-
-  // 发送验证码
-  const handleSendCode = async () => {
-    if (!agreed) {
-      Taro.showToast({ title: '请先同意用户协议', icon: 'none' })
-      return
-    }
-    
-    if (!validatePhone(phone)) return
-
-    try {
-      setLoading(true)
-      const res = await Network.request({
-        url: '/api/users/send-code',
-        method: 'POST',
-        data: { phone }
-      })
-
-      console.log('发送验证码响应:', res.data)
-
-      if (res.data?.code === 200 && res.data?.data?.success) {
-        Taro.showToast({ title: '验证码已发送', icon: 'success' })
-        setCountdown(60) // 开始60秒倒计时
-      } else {
-        Taro.showToast({ title: res.data?.data?.message || '发送失败', icon: 'none' })
-      }
-    } catch (error) {
-      console.error('发送验证码失败:', error)
-      Taro.showToast({ title: '发送失败，请重试', icon: 'none' })
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  // 手机验证码登录
-  const handlePhoneLogin = async () => {
-    if (!agreed) {
-      Taro.showToast({ title: '请先同意用户协议', icon: 'none' })
-      return
-    }
-    
-    if (!validatePhone(phone)) return
-    if (!validateCode(code)) return
-
-    try {
-      setLoading(true)
-      const res = await Network.request({
-        url: '/api/users/login/phone',
-        method: 'POST',
-        data: { phone, code }
-      })
-
-      console.log('手机登录响应:', res.data)
-
-      if (res.data?.code === 200 && res.data?.data) {
-        const user = res.data.data
-        Taro.setStorageSync('userId', user.id)
-        Taro.setStorageSync('userInfo', {
-          nickname: user.nickname || '用户',
-          avatar: user.avatar || '',
-          phone: user.phone || phone
-        })
-        Taro.setStorageSync('isLoggedIn', true)
-        
-        Taro.showToast({ title: '登录成功', icon: 'success' })
-        setTimeout(() => {
-          Taro.switchTab({ url: '/pages/profile/profile' })
-        }, 1000)
-      } else {
-        Taro.showToast({ title: res.data?.msg || '登录失败', icon: 'none' })
-      }
-    } catch (error) {
-      console.error('登录失败:', error)
-      Taro.showToast({ title: '登录失败，请重试', icon: 'none' })
-    } finally {
-      setLoading(false)
-    }
-  }
 
   // 选择本地头像
   const chooseLocalAvatar = async () => {
@@ -328,16 +207,6 @@ export default function Login() {
               </View>
               <View
                 className={`flex-1 py-2 rounded-lg text-center transition-all ${
-                  loginMode === 'phone' ? 'bg-white shadow-sm' : ''
-                }`}
-                onClick={() => setLoginMode('phone')}
-              >
-                <Text className={`text-sm font-medium ${loginMode === 'phone' ? 'text-red-600' : 'text-gray-500'}`}>
-                  手机验证码
-                </Text>
-              </View>
-              <View
-                className={`flex-1 py-2 rounded-lg text-center transition-all ${
                   loginMode === 'custom' ? 'bg-white shadow-sm' : ''
                 }`}
                 onClick={() => setLoginMode('custom')}
@@ -363,70 +232,6 @@ export default function Login() {
                 <Text className="block text-xs text-gray-400 text-center mt-3">
                   无需设置，一键即可登录
                 </Text>
-              </View>
-            )}
-
-            {/* 手机验证码登录 */}
-            {loginMode === 'phone' && (
-              <View className="mb-4">
-                {/* 手机号输入 */}
-                <View className="bg-gray-50 rounded-xl px-4 py-3 mb-3">
-                  <Input
-                    className="w-full"
-                    placeholder="请输入手机号"
-                    type="number"
-                    maxlength={11}
-                    value={phone}
-                    onInput={(e) => {
-                      setPhone(e.detail.value)
-                      if (phoneError) validatePhone(e.detail.value)
-                    }}
-                    onBlur={() => validatePhone(phone)}
-                  />
-                </View>
-                {phoneError && (
-                  <Text className="text-xs text-red-500 mb-2">{phoneError}</Text>
-                )}
-
-                {/* 验证码输入 */}
-                <View className="flex gap-2 mb-3">
-                  <View className="flex-1 bg-gray-50 rounded-xl px-4 py-3">
-                    <Input
-                      className="w-full"
-                      placeholder="请输入验证码"
-                      type="number"
-                      maxlength={6}
-                      value={code}
-                      onInput={(e) => {
-                        setCode(e.detail.value)
-                        if (codeError) validateCode(e.detail.value)
-                      }}
-                      onBlur={() => validateCode(code)}
-                    />
-                  </View>
-                  <Button
-                    className={`${countdown > 0 ? 'bg-gray-200 text-gray-500' : 'bg-red-500 text-white'}`}
-                    onClick={handleSendCode}
-                    disabled={countdown > 0 || loading}
-                  >
-                    <Text className="text-sm font-medium">
-                      {countdown > 0 ? `${countdown}s` : '获取验证码'}
-                    </Text>
-                  </Button>
-                </View>
-                {codeError && (
-                  <Text className="text-xs text-red-500 mb-2">{codeError}</Text>
-                )}
-
-                <Button
-                  className="w-full"
-                  onClick={handlePhoneLogin}
-                  disabled={loading}
-                >
-                  <Text className="text-white font-medium">
-                    {loading ? '登录中...' : '登录'}
-                  </Text>
-                </Button>
               </View>
             )}
 

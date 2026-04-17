@@ -13,14 +13,13 @@ import { Network } from '@/network'
 const FIXED_CATEGORIES = [
   { name: '零食', icon: '🍪', isNextDay: false, type: 'product' },
   { name: '饮品', icon: '🥤', isNextDay: false, type: 'product' },
-  { name: '水果', icon: '🍇', isNextDay: true, type: 'product' },
-  { name: '早餐', icon: '🥐', isNextDay: true, type: 'product' },
+  { name: '次日达', icon: '📦', isNextDay: true, type: 'product', note: '水果+早餐' },
   { name: '代收发快递', icon: '📦', isNextDay: false, type: 'service' },
   { name: '外卖代取', icon: '🛵', isNextDay: false, type: 'service' },
 ]
 
 // 次日达分类列表
-const NEXT_DAY_CATEGORIES = ['水果', '早餐']
+const NEXT_DAY_CATEGORIES = ['次日达']
 
 // 热门搜索词
 const HOT_SEARCH_KEYWORDS = ['零食大礼包', '新鲜水果', '网红饮品', '早餐套餐']
